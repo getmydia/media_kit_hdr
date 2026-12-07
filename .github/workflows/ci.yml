@@ -1,0 +1,188 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The stable release the packages were developed and tested with.
+  FLUTTER_VERSION: 3.50.1
+
+jobs:
+  dart:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+      - run: flutter pub get
+      - name: Format
+        run: dart format --output=none --set-exit-if-changed packages example/lib
+      - name: Analyze
+        run: >-
+          dart analyze --fatal-infos
+          packages/media_kit_hdr
+          packages/media_kit_hdr_libs_macos
+          packages/media_kit_hdr_libs_ios
+          packages/media_kit_hdr_libs_windows
+          example
+      - name: Test media_kit_hdr
+        working-directory: packages/media_kit_hdr
+        run: flutter test
+      - name: Test example
+        working-directory: example
+        run: flutter test
+
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev \
+            libstdc++-12-dev wayland-protocols libwayland-dev libegl-dev \
+            libmpv-dev
+          pkg-config --modversion wayland-protocols mpv
+      - name: Native unit tests
+        run: |
+          cmake -S packages/media_kit_hdr/linux -B build-linux-tests -G Ninja -DBUILD_TESTING=ON
+          cmake --build build-linux-tests
+          ctest --test-dir build-linux-tests --output-on-failure
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+      - run: flutter pub get
+      - name: Build the example
+        working-directory: example
+        run: flutter build linux --debug
+
+  macos:
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        swiftpm: [off, on]
+    name: macos (SwiftPM ${{ matrix.swiftpm }})
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+      - name: Select SwiftPM ${{ matrix.swiftpm }}
+        run: |
+          if [ "${{ matrix.swiftpm }}" = on ]; then
+            flutter config --enable-swift-package-manager
+          else
+            flutter config --no-enable-swift-package-manager
+          fi
+      - run: flutter pub get
+      - name: Build the example
+        working-directory: example
+        run: flutter build macos --debug
+      - name: XCTest
+        working-directory: example/macos
+        run: >-
+          xcodebuild test
+          -workspace Runner.xcworkspace
+          -scheme Runner
+          -configuration Debug
+          -destination platform=macOS
+
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+      - run: flutter pub get
+      - name: Build the example
+        working-directory: example
+        run: flutter build ios --simulator --debug --no-codesign
+      - name: XCTest
+        working-directory: example/ios
+        run: |
+          udid="$(xcrun simctl list devices available -j |
+            jq -r '[.devices | to_entries[]
+                    | select(.key | contains("iOS"))
+                    | .value[] | select(.name | startswith("iPhone"))][0].udid')"
+          if [ -z "${udid}" ] || [ "${udid}" = null ]; then
+            xcrun simctl list devices available
+            echo "no iPhone simulator available" >&2
+            exit 1
+          fi
+          xcodebuild test \
+            -workspace Runner.xcworkspace \
+            -scheme Runner \
+            -configuration Debug \
+            -destination "platform=iOS Simulator,id=${udid}"
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Standalone GoogleTest
+        shell: bash
+        run: |
+          cmake -S packages/media_kit_hdr/windows/test -B build-windows-tests
+          cmake --build build-windows-tests --config Debug
+          ctest --test-dir build-windows-tests -C Debug --output-on-failure
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+      - run: flutter pub get
+      - name: Build the example
+        working-directory: example
+        run: flutter build windows --debug
+      - name: GoogleTest inside the example build
+        shell: bash
+        working-directory: example
+        run: |
+          # Reconfigure the tree flutter build generated, with the plugin's
+          # test option on, so the suite builds as a subdirectory of an app.
+          cmake -S windows -B build/windows/x64 -DMEDIA_KIT_HDR_BUILD_TESTS=ON
+          cmake --build build/windows/x64 --config Debug --target media_kit_hdr_windows_tests
+          ctest --test-dir build/windows/x64/plugins/media_kit_hdr/test -C Debug --output-on-failure
+
+  guard:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+      - name: Duplicate libmpv guard
+        shell: bash
+        run: .github/scripts/duplicate_libmpv_guard.sh
+
+  no-app-name:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: No references to the app the packages came from
+        run: |
+          # Split so this file does not match itself.
+          name="my""dia"
+          hits="$(grep -rniI "${name}" --exclude-dir=.git --exclude-dir=build --exclude-dir=.dart_tool . | grep -v "github.com/get${name}" || true)"
+          if [ -n "${hits}" ]; then
+            echo "${hits}"
+            exit 1
+          fi
