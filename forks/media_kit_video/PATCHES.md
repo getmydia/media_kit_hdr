@@ -1,11 +1,12 @@
-# media_kit_video 2.0.1, vendored
+# media_kit_video 2.0.1, patched
 
 The pub.dev archive of `media_kit_video` 2.0.1 (sha256
 `afaa509e7b7e0bf247557a3a740cde903a52c34ace9810f94500e127bd7b043d`), minus
-`example/`, wired in through `dependency_overrides` in `player/pubspec.yaml`.
-The first commit that added this directory is the untouched archive, so
-`git log -p -- player/packages/media_kit_video` shows every local change.
-Each change is marked `MYDIA PATCH` in the source.
+`example/`, wired into this workspace through `dependency_overrides` in the
+root `pubspec.yaml`. Apps take it the same way, with a git override (see the
+README). The first commit that added this directory is the untouched archive,
+so `git log -p -- forks/media_kit_video` shows every local change. Each change
+is marked `LOCAL PATCH` in the source.
 
 ## Linux: hardware rendering under Flutter 3.50
 
@@ -39,8 +40,9 @@ the raster thread for every frame.
 When a context *is* current (older embedders), the upstream path runs
 unchanged.
 
-`analysis_options.yaml` excludes the whole package from analysis. It is
-upstream code, and no `pub get` runs in this directory.
+This directory's `analysis_options.yaml` excludes the whole package from
+analysis, and the root one excludes `forks/**`. It is upstream code, used
+through the root override, and no `pub get` runs in this directory.
 
 ## Linux: a software redraw queued past dispose
 
@@ -53,8 +55,9 @@ mutex that no longer exists, and the GTK thread blocks on it forever. The
 whole UI freezes.
 
 Closing the player within a moment of opening it is enough: the screen is
-gone while mpv is still delivering its first frames. The playback E2E found
-it, with this on the GTK thread of the frozen app:
+gone while mpv is still delivering its first frames. An application's
+playback end-to-end test found it, with this on the GTK thread of the frozen
+app:
 
 ```
 #1  g_mutex_lock_slowpath ()
@@ -110,9 +113,21 @@ it returns. A release that keeps queued redraws alive by reference without that
 second guarantee would pass the first check and let the render context outlive
 the mpv core.
 
+## Linux: which rendering path won
+
+Once the output is built, `video_output_new` sets the mpv property
+`user-data/media-kit/render` to `hw` or `sw`. An app can read it from the
+`Player`'s mpv handle and show it, so a silent fallback to software rendering
+shows up in a stats panel instead of only as stutter. `user-data/` properties
+are free for clients to set (mpv 0.36 and later). Upstream sets nothing like
+it: an app that reads it must treat a missing property as "unknown".
+
 ## Retiring it
 
 Remove the directory and the override once a `media_kit_video` release finds
-an EGL display without a current context. Check by playing a video in the
+an EGL display without a current context. Upstream tracks this as
+media-kit/media-kit issue #1404; PR #1466 (an isolated EGL context) is the fix
+in flight. The dispose checks above apply separately, and an app that reads
+`user-data/media-kit/render` loses it with the fork. Check by playing a video in the
 Linux build and looking for `H/W rendering with isolated EGL context.` on
 stdout (it is printed with `g_print`; the fallback messages go to stderr).

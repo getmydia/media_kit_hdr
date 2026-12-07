@@ -1,1 +1,6 @@
 include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  exclude:
+    # Patched upstream code; see forks/media_kit_video/PATCHES.md.
+    - forks/**

@@ -70,7 +70,7 @@ void video_output_manager_set_size(VideoOutputManager* self,
 
 void video_output_manager_dispose(VideoOutputManager* self, gint64 handle) {
   if (g_hash_table_contains(self->video_outputs, GINT_TO_POINTER(handle))) {
-    // MYDIA PATCH: release the render context now, not when the last
+    // LOCAL PATCH: release the render context now, not when the last
     // reference goes. A queued S/W redraw holds one (see video_output.cc), so
     // removal alone would defer mpv_render_context_free to the GTK main loop,
     // with nothing ordering it before media_kit destroys the mpv core. This

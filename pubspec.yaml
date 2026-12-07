@@ -10,3 +10,10 @@ workspace:
   - packages/media_kit_hdr_libs_ios
   - packages/media_kit_hdr_libs_windows
   - example
+
+# media_kit_video 2.0.1 with local Linux patches (hardware rendering under
+# Flutter 3.50 and later, a redraw queued past dispose). See
+# forks/media_kit_video/PATCHES.md.
+dependency_overrides:
+  media_kit_video:
+    path: forks/media_kit_video

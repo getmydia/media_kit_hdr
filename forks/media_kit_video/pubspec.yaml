@@ -3,6 +3,8 @@ description: Native implementation for video playback in package:media_kit.
 homepage: https://github.com/media-kit/media-kit
 repository: https://github.com/media-kit/media-kit
 version: 2.0.1
+# LOCAL PATCH: never published from this repository.
+publish_to: none
 topics:
   - video
   - video-player

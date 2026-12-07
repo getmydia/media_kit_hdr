@@ -37,7 +37,7 @@ struct _VideoOutput {
 
 G_DEFINE_TYPE(VideoOutput, video_output, G_TYPE_OBJECT)
 
-// MYDIA PATCH (see player/packages/media_kit_video/MYDIA_PATCHES.md).
+// LOCAL PATCH (see PATCHES.md).
 //
 // Flutter 3.50's Linux embedder owns its EGL contexts (FlOpenGLManager) and
 // no longer leaves one current on the GTK thread, so eglGetCurrentDisplay()
@@ -100,7 +100,7 @@ static void video_output_restore_egl_context(VideoOutput* self,
 
 static void video_output_dispose(GObject* object) {
   VideoOutput* self = VIDEO_OUTPUT(object);
-  // MYDIA PATCH: a queued S/W redraw holds a reference (see the update
+  // LOCAL PATCH: a queued S/W redraw holds a reference (see the update
   // callback below), so a redraw queued while this runs keeps the object
   // alive past it and dispose runs again when that redraw lets go. Only the
   // first run releases anything.
@@ -134,7 +134,7 @@ static void video_output_dispose(GObject* object) {
       mpv_render_context_free(self->render_context);
       self->render_context = NULL;
       
-      // Restore Flutter's context (MYDIA PATCH: or release ours)
+      // Restore Flutter's context (LOCAL PATCH: or release ours)
       video_output_restore_egl_context(self, current_display,
                                        flutter_draw_surface,
                                        flutter_read_surface, flutter_context);
@@ -163,7 +163,7 @@ static void video_output_dispose(GObject* object) {
   G_OBJECT_CLASS(video_output_parent_class)->dispose(object);
 }
 
-// MYDIA PATCH: the mutex outlives dispose, since a queued S/W redraw may
+// LOCAL PATCH: the mutex outlives dispose, since a queued S/W redraw may
 // still run after it (it returns at once on |destroyed|).
 static void video_output_finalize(GObject* object) {
   g_mutex_clear(&VIDEO_OUTPUT(object)->mutex);
@@ -222,7 +222,7 @@ VideoOutput* video_output_new(FlTextureRegistrar* texture_registrar,
     EGLSurface flutter_draw_surface = eglGetCurrentSurface(EGL_DRAW);
     EGLSurface flutter_read_surface = eglGetCurrentSurface(EGL_READ);
     
-    // MYDIA PATCH: no current context is the normal case on Flutter 3.50.
+    // LOCAL PATCH: no current context is the normal case on Flutter 3.50.
     gboolean flutter_context_current =
         flutter_display != EGL_NO_DISPLAY && flutter_context != EGL_NO_CONTEXT;
     EGLDisplay egl_display = flutter_context_current
@@ -326,7 +326,7 @@ VideoOutput* video_output_new(FlTextureRegistrar* texture_registrar,
               g_printerr("media_kit: VideoOutput: Failed to register texture.\n");
             }
             
-            // Restore Flutter's context (MYDIA PATCH: or release ours)
+            // Restore Flutter's context (LOCAL PATCH: or release ours)
             video_output_restore_egl_context(self, flutter_display,
                                              flutter_draw_surface,
                                              flutter_read_surface,
@@ -349,7 +349,7 @@ VideoOutput* video_output_new(FlTextureRegistrar* texture_registrar,
     g_printerr("media_kit: VideoOutput: S/W rendering.\n");
     // H/W rendering failed. Fallback to S/W rendering.
     self->pixel_buffer = g_new0(guint8, SW_RENDERING_PIXEL_BUFFER_SIZE);
-    // MYDIA PATCH: release a half-built H/W backend (texture registered, but
+    // LOCAL PATCH: release a half-built H/W backend (texture registered, but
     // mpv_render_context_create failed) instead of leaking it. Upstream only
     // reached this rarely; resolving the platform display makes the H/W
     // attempt the norm.
@@ -380,7 +380,7 @@ VideoOutput* video_output_new(FlTextureRegistrar* texture_registrar,
         mpv_render_context_set_update_callback(
             self->render_context,
             [](void* data) {
-              // MYDIA PATCH: upstream queued the redraw with a bare pointer,
+              // LOCAL PATCH: upstream queued the redraw with a bare pointer,
               // so one still queued when the output was disposed ran on
               // freed memory: it read |destroyed| from there and could lock
               // a freed mutex, freezing the GTK thread for good (closing the
@@ -423,7 +423,7 @@ VideoOutput* video_output_new(FlTextureRegistrar* texture_registrar,
     }
   }
 #endif
-  // MYDIA PATCH: tells the app which path won, so a silent fallback to S/W
+  // LOCAL PATCH: tells the app which path won, so a silent fallback to S/W
   // rendering shows up in its stats panel instead of only as stutter.
   // `user-data/` properties are free for clients to set (mpv 0.36+).
   mpv_set_property_string(self->handle, "user-data/media-kit/render",
