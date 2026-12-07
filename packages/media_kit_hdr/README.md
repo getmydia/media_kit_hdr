@@ -72,7 +72,7 @@ await controller.detach();
 await player.dispose();
 ```
 
-`example/` is a complete player that does this.
+[`example/`](https://github.com/getmydia/media_kit_hdr/tree/main/example) is a complete player that does this.
 
 ### Lifecycle rules
 
@@ -90,7 +90,7 @@ Nothing throws, and the package persists nothing. `refused` means mpv or the com
 
 On Windows mpv draws in a window behind Flutter's, and on Linux in a Wayland subsurface below Flutter's view. The video shows through wherever Flutter paints nothing, so the route, scaffold and every ancestor of `HdrVideo` must be transparent (`Colors.transparent`) while it shows, and nothing opaque may sit over the video rect. The plugin cannot do this for the app. macOS and iOS use a platform view and need nothing.
 
-On Linux the plugin makes the `FlView` background transparent while a surface is live and restores black afterwards. A custom background colour the app set on the `FlView` is not restored (GTK has no getter for it).
+On Linux the plugin makes the `FlView` background transparent on the first HDR attach, and the view stays transparent afterwards.
 
 On Windows the plugin is one top-level window-proc delegate among others, and needs the stock runner template, which forwards top-level messages to Flutter's plugin delegates. A windowing plugin whose delegate runs first and consumes `WM_WINDOWPOSCHANGED`, `WM_SIZE` or `WM_MOVE` leaves the video host misaligned.
 
@@ -108,7 +108,7 @@ Debug builds on Linux accept `MEDIA_KIT_HDR_FORCE_ATTACH_FAIL=1` in the environm
 
 media_kit_video's `Video` keeps the screen awake while playing and pauses when the app goes to the background (`wakelock`, `pauseUponEnteringBackgroundMode`). `HdrVideo` replaces `Video`, so it carries the same two rules, with the same flags and defaults. Without them the screen auto-locks mid-video on iOS and the episode carries on as audio.
 
-With either flag on, the widget owns a `PlaybackSessionPolicy` for its controller's player while it is mounted. The policy holds the screen wakelock while the player plays, and pauses on `paused` and `detached` (not `inactive` or `hidden`), and when playback starts while the app is already in the background. Nothing resumes on return. On iOS the GPU output also stops natively on backgrounding.
+With either flag on, the widget owns a `PlaybackSessionPolicy` for its controller's player while it is mounted. The policy holds the screen wakelock while the player plays, and pauses on `paused` and `detached` (not `inactive` or `hidden`; desktop minimize reports `hidden`, so playback continues), and when playback starts while the app is already in the background. Nothing resumes on return. On iOS the GPU output also stops natively on backgrounding.
 
 An app that keeps one player across several widgets or outputs should turn both flags off on `HdrVideo` and on `Video`, and own one `PlaybackSessionPolicy(player: ...)` per `Player` itself, so each rule has one implementation. `PlaybackSessionPolicy` takes `holdWakelock`, `pauseOnBackground`, and `deferPause` (return true to hold a background pause, for example during a source switch; it lands once the callback returns false). Dispose it with the player.
 
@@ -123,3 +123,7 @@ The wakelock is a process-wide count, `ScreenWakelockCounter.shared`, over `wake
 ## License
 
 MIT. The libs packages bundle libmpv builds under their own licenses; see each package's README.
+
+## Testing
+
+`package:media_kit_hdr/testing.dart` exports `HdrSurfacePlatform`, the seam behind `HdrVideoController`. Implement it with a fake and pass it as `HdrVideoController(player, platform: fake)` in widget tests that run without the native plugin. It is for tests only.

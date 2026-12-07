@@ -38,7 +38,7 @@ Run the example (`flutter run -d <device>`, then paste the path or URL of a PQ o
 1. **EDR Mac.** The status bar shows headroom above 1.2 once a PQ clip plays (it should rise well past it on an XDR panel), and highlights go brighter than UI white. Drag the window to a second display and check the screen name and headroom update. Play an SDR clip and check it is not darker than in a texture-path player.
 2. **iOS 16+ device.** HDR plays on the surface. The screen stays on past the auto-lock interval, locking pauses playback, and locking before the first frame plays no audio. On iOS 15 the example falls back to the texture (`osTooOld`).
 3. **Windows HDR display.** With Windows HDR on, a PQ clip shows the headroom the display reports and the video moves and resizes with the window, minimizes and restores, and follows topmost. Closing the window mid-playback exits cleanly. With HDR output the screensaver does not start mid-playback.
-4. **Colour-managed Wayland desktop in HDR mode.** The example reports `HDR surface` and the applied target `bt.2020 / pq, tagged`. Toggle HDR mid-playback: the surface is retagged without a fallback. Check an SDR output tonemaps without error, and that X11 (or a compositor without colour management) falls back to the texture with the matching ineligible reason. Run a debug build with `MEDIA_KIT_HDR_FORCE_ATTACH_FAIL=1` and check the example shows the texture fallback.
+4. **Colour-managed Wayland desktop in HDR mode.** The example reports `HDR surface` and the applied target `bt.2020 / pq, tagged`. Toggle HDR mid-playback: the surface is retagged without a fallback. Check an SDR output tonemaps without error, and that X11 (or a compositor without colour management) falls back to the texture with the matching ineligible reason. Run a debug build with `MEDIA_KIT_HDR_FORCE_ATTACH_FAIL=1` and check the example shows the texture fallback. CI runs the early-eligibility integration test under headless weston; on a desktop, `cd example && flutter test integration_test/linux_early_eligibility_test.dart -d linux` checks that `hdrSurfaceEligibility()` called before the first frame answers within 5 seconds.
 
 Also confirm the duplicate-libmpv guard on a Mac and on Windows: `.github/scripts/duplicate_libmpv_guard.sh [macos|ios|windows]` builds a throwaway copy of the example with `media_kit_libs_video` added and expects the build to fail with the guard message.
 
@@ -48,7 +48,7 @@ Each package publishes from its own tag, `<package>-v<version>`, for example `me
 
 For each release:
 
-1. Set the package's `version` (drop `-dev`), and add its `CHANGELOG.md` entry. The example's `^0.1.0-dev` constraints already accept the release.
+1. Set the package's `version` (drop `-dev`), bump each podspec's `s.version` to match, and add its `CHANGELOG.md` entry. The example's `^0.1.0-dev` constraints already accept the release.
 2. Run `dart pub publish --dry-run` in each package, then the device checks above.
 3. Merge, then tag the merge commit: `git tag media_kit_hdr-v0.1.0 && git push origin media_kit_hdr-v0.1.0`.
 4. Publish the libs packages before `media_kit_hdr` when a release changes both, so its README's install instructions resolve.

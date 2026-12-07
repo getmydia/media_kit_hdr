@@ -1,14 +1,19 @@
 name: media_kit_hdr_libs_windows
 description: Windows libmpv for package:media_kit_hdr, a shinchiro/mpv-winbuild-cmake build (mpv 0.42) with gpu-next and d3d11.
 version: 0.1.0-dev
-homepage: https://github.com/getmydia/media_kit_hdr
-repository: https://github.com/getmydia/media_kit_hdr
+repository: https://github.com/getmydia/media_kit_hdr/tree/main/packages/media_kit_hdr_libs_windows
+issue_tracker: https://github.com/getmydia/media_kit_hdr/issues
+topics:
+  - video
+  - hdr
+  - mpv
+  - media-kit
 
 resolution: workspace
 
 environment:
   sdk: ^3.6.0
-  flutter: ">=3.0.0"
+  flutter: ">=3.27.0"
 
 dependencies:
   flutter:
@@ -17,7 +22,6 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  flutter_lints: ^6.0.0
 
 flutter:
   plugin:

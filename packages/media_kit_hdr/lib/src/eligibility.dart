@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart'
         debugPrint,
         defaultTargetPlatform,
         immutable,
+        internal,
         kIsWeb,
         visibleForTesting;
 
@@ -45,6 +46,7 @@ enum HdrIneligibleReason {
 /// The answer to [hdrSurfaceEligibility].
 @immutable
 class HdrEligibility {
+  /// Creates an answer.
   const HdrEligibility({required this.eligible, this.reason});
 
   /// Whether the surface can run here.
@@ -59,10 +61,12 @@ class HdrEligibility {
     reason: HdrIneligibleReason.unsupportedPlatform,
   );
 
-  /// Parses the plugin's `{eligible: bool, reason: String?}` reply.
+  /// Parses the plugin's `{eligible: bool, reason: String?}` reply. Not for
+  /// apps.
   ///
   /// Throws a [FormatException] on a reply that does not fit, including a
   /// reason name this version does not know.
+  @internal
   static HdrEligibility fromMap(Map<Object?, Object?> map) {
     final eligible = map['eligible'];
     if (eligible is! bool) {

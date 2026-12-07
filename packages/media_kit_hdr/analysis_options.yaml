@@ -5,3 +5,7 @@ analyzer:
     - build/**
     - windows/**
     - linux/**
+
+linter:
+  rules:
+    public_member_api_docs: true

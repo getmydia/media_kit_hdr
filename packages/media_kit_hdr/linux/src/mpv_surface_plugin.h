@@ -54,12 +54,14 @@
 //
 // While any surface is alive, the toplevel carries the `media-kit-hdr-video`
 // style class, which the plugin's own GtkCssProvider (above
-// GTK_STYLE_PROVIDER_PRIORITY_APPLICATION) makes transparent, and the FlView's
-// background colour is set to transparent: the subsurface sits below the
-// toplevel's wl_surface, so an opaque window or view background would hide
-// it. When the last surface goes, the view's background returns to opaque
-// black, the Flutter template's colour: FlView has no getter, so an app's
-// own background colour cannot be restored.
+// GTK_STYLE_PROVIDER_PRIORITY_APPLICATION) makes transparent, and the first
+// attach sets the FlView's background colour to transparent: the subsurface
+// sits below the toplevel's wl_surface, so an opaque window or view
+// background would hide it. When the last surface goes the class is removed,
+// so the window's own background covers what Flutter leaves unpainted, but
+// the view stays transparent: FlView has no getter, so the plugin cannot
+// restore an app's colour, and an app may keep the view transparent for its
+// own reasons.
 #ifndef MEDIA_KIT_HDR_MPV_SURFACE_PLUGIN_H_
 #define MEDIA_KIT_HDR_MPV_SURFACE_PLUGIN_H_
 
