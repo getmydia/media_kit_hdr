@@ -72,7 +72,7 @@ await controller.detach();
 await player.dispose();
 ```
 
-`example/` is a complete player that does this.
+[`example/`](https://github.com/getmydia/media_kit_hdr/tree/main/example) is a complete player that does this.
 
 ### Lifecycle rules
 
