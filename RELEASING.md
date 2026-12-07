@@ -58,7 +58,7 @@ For each release:
 
 ## Releasing the media_kit_video fork
 
-`forks/media_kit_video` is not published. Apps pin it by git tag, named `forks/media_kit_video/<upstream version>+<n>` (the first is `forks/media_kit_video/2.0.1+1`). Never name it `<package>-v<version>`: `publish.yml` publishes from any tag of that shape.
+`forks/media_kit_video` is not published. Apps pin it by git tag, named `forks/media_kit_video/<upstream version>+<n>` (the first is `forks/media_kit_video/2.0.1+1`). Never name it `<package>-v<version>`: a tag of that shape triggers `publish.yml`.
 
 Before tagging a change to the fork, on Linux under the Flutter version CI pins: run the example, play a clip that takes the texture path (`Video`), and check stdout for `H/W rendering with isolated EGL context.`. CI cannot check this; headless weston has no GPU EGL.
 
