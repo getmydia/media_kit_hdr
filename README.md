@@ -14,6 +14,21 @@ Linux has no libs package: it uses the system libmpv, which needs the gpu-next r
 
 Docs: [package README](packages/media_kit_hdr/README.md), [macOS and iOS](packages/media_kit_hdr/doc/darwin.md), [Windows](packages/media_kit_hdr/doc/windows.md), [Linux](packages/media_kit_hdr/doc/linux.md), [releasing](RELEASING.md).
 
+## Patched media_kit_video
+
+`forks/media_kit_video` is `media_kit_video` 2.0.1 with local Linux patches: it renders on the GPU under Flutter 3.50 and later (upstream finds no current EGL context there and falls back to CPU rendering on the UI thread), it no longer frees a video output while a software redraw is still queued for it, and it reports the rendering path it chose in the mpv property `user-data/media-kit/render`. The workspace uses it through the root `dependency_overrides`, so the example's `Video` fallback gets the fix. It is not published. An app takes it with a git override, pinned to the latest `forks/media_kit_video/*` tag:
+
+```yaml
+dependency_overrides:
+  media_kit_video:
+    git:
+      url: https://github.com/getmydia/media_kit_hdr
+      path: forks/media_kit_video
+      ref: forks/media_kit_video/2.0.1+1
+```
+
+What each patch does, and when to drop the fork, is in [PATCHES.md](forks/media_kit_video/PATCHES.md).
+
 ## Development
 
 The repository is a pub workspace: `flutter pub get` at the root resolves everything. `flutter test` in `packages/media_kit_hdr` runs the Dart tests; the native tests run through the example's `RunnerTests` (Apple), the Windows GoogleTest suite and the Linux ctests (see [Linux](packages/media_kit_hdr/doc/linux.md#building)).

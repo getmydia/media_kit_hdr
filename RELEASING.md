@@ -55,3 +55,11 @@ For each release:
 3. Merge, then tag the merge commit and push the tag: `git tag media_kit_hdr-v0.1.0 && git push origin media_kit_hdr-v0.1.0`.
 4. Publish the libs packages before `media_kit_hdr` when a release changes both, so its README's install instructions resolve.
 5. Check the Publish run, and the version on `https://pub.dev/packages/<package>`.
+
+## Releasing the media_kit_video fork
+
+`forks/media_kit_video` is not published. Apps pin it by git tag, named `forks/media_kit_video/<upstream version>+<n>` (the first is `forks/media_kit_video/2.0.1+1`). Never name it `<package>-v<version>`: a tag of that shape triggers `publish.yml`.
+
+Before tagging a change to the fork, on Linux under the Flutter version CI pins: run the example, play a clip that takes the texture path (`Video`), and check stdout for `H/W rendering with isolated EGL context.`. CI cannot check this; headless weston has no GPU EGL.
+
+Drop the root override and `forks/` once an upstream release passes the checks in `PATCHES.md`'s "Retiring it".

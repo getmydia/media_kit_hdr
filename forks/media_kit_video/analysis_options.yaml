@@ -1,0 +1,5 @@
+# LOCAL PATCH: upstream code, used through the root dependency_overrides and
+# not resolvable on its own (no pub get runs in this directory).
+analyzer:
+  exclude:
+    - "**"
