@@ -8,7 +8,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 /// replacement. Only the 0 to 1 and 1 to 0 transitions reach the platform.
 class ScreenWakelockCounter {
   ScreenWakelockCounter({Future<void> Function(bool enable)? toggle})
-    : _toggle = toggle ?? _wakelockPlus;
+      : _toggle = toggle ?? _wakelockPlus;
 
   /// The one the app uses. Tests replace it and restore it in `tearDown`.
   static ScreenWakelockCounter shared = ScreenWakelockCounter();
@@ -38,7 +38,8 @@ class ScreenWakelockCounter {
   /// only the screen staying on or going off; it never reaches playback.
   void _set(bool enable) {
     Future.sync(() => _toggle(enable)).catchError((Object e) {
-      debugPrint('[Playback] wakelock ${enable ? 'on' : 'off'} failed: $e');
+      debugPrint(
+          '[media_kit_hdr] wakelock ${enable ? 'on' : 'off'} failed: $e');
     });
   }
 }

@@ -5,7 +5,7 @@
 all: Frameworks/.extracted Frameworks/.linked
 
 MPV_VARIANT=video-hdr
-MPV_XCFRAMEWORKS_VERSION=v0.7.3-mydia.3
+MPV_XCFRAMEWORKS_VERSION=v0.7.3-mydia.3# https://github.com/getmydia/libmpv-darwin-build/releases/tag/v0.7.3-mydia.3
 MPV_XCFRAMEWORKS_SHA256SUM=ffe80134c8fafec61d35be24dd2fb2fc78656f23d778768df460ef788eb1b1c5
 
 .cache/xcframeworks/libmpv-xcframeworks-${MPV_XCFRAMEWORKS_VERSION}-macos-universal-${MPV_VARIANT}.tar.gz:
