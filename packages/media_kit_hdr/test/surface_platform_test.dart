@@ -1,23 +1,22 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:player/core/player/mpv_surface_channel.dart';
-import 'package:player/core/player/surface_attach_options.dart';
+import 'package:media_kit_hdr/src/attach_options.dart';
+import 'package:media_kit_hdr/src/surface_platform.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  const channel = MethodChannel('mydia/mpv-surface');
+  const channel = MethodChannel('media_kit_hdr/surface');
 
-  Future<VideoOutputStart> answer(Object? reply) {
+  Future<HdrOutputStart> answer(Object? reply) {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
-          expect(call.method, 'awaitVideoOutput');
-          expect(call.arguments, {'handle': 5});
-          return reply;
-        });
-    return const MpvSurfaceChannel().awaitVideoOutput(5);
+      expect(call.method, 'awaitVideoOutput');
+      expect(call.arguments, {'handle': 5});
+      return reply;
+    });
+    return const HdrSurfaceChannel().awaitVideoOutput(5);
   }
 
   tearDown(() {
@@ -25,83 +24,41 @@ void main() {
         .setMockMethodCallHandler(channel, null);
   });
 
-  group('MpvSurfaceChannel.eligibility', () {
-    Future<SurfaceEligibility> ask(Future<Object?> Function() reply) {
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(channel, (call) async {
-            expect(call.method, 'eligibility');
-            return reply();
-          });
-      return const MpvSurfaceChannel().eligibility();
-    }
-
-    test('eligibility parses the plugin map', () async {
-      final e = await ask(
-        () async => {'surface': true, 'gpuNextRenderer': true},
-      );
-      expect(e.surface, isTrue);
-      expect(e.gpuNextRenderer, isTrue);
-      expect(e.reason, isNull);
-    });
-
-    test('eligibility maps a missing plugin to none', () async {
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(channel, null);
-      final e = await const MpvSurfaceChannel().eligibility();
-      expect(e.surface, isFalse);
-      expect(e.gpuNextRenderer, isFalse);
-      final failed = await ask(() async => throw PlatformException(code: 'x'));
-      expect(failed.surface, isFalse);
-    });
-
-    test('eligibility parses reason noColorManagement', () async {
-      final e = await ask(
-        () async => {
-          'surface': false,
-          'gpuNextRenderer': true,
-          'reason': 'noColorManagement',
-        },
-      );
-      expect(e.surface, isFalse);
-      expect(e.reason, SurfaceIneligibleReason.noColorManagement);
-    });
-  });
-
-  group('MpvSurfaceChannel.awaitVideoOutput', () {
+  group('HdrSurfaceChannel.awaitVideoOutput', () {
     test('started', () async {
       expect(
         await answer({'started': true, 'failed': false}),
-        VideoOutputStart.started,
+        HdrOutputStart.started,
       );
     });
 
     test('failed when mpv rejected the video output', () async {
       expect(
         await answer({'started': false, 'failed': true}),
-        VideoOutputStart.failed,
+        HdrOutputStart.failed,
       );
     });
 
     test('timed out when the output is neither up nor rejected', () async {
       expect(
         await answer({'started': false, 'failed': false}),
-        VideoOutputStart.timedOut,
+        HdrOutputStart.timedOut,
       );
     });
 
     test('timed out on an empty reply', () async {
-      expect(await answer(null), VideoOutputStart.timedOut);
+      expect(await answer(null), HdrOutputStart.timedOut);
     });
   });
 
-  group('MpvSurfaceChannel on Linux', () {
+  group('HdrSurfaceChannel on Linux', () {
     MethodCall? sent;
     void record(Object? reply) {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(channel, (call) async {
-            sent = call;
-            return reply;
-          });
+        sent = call;
+        return reply;
+      });
     }
 
     setUp(() {
@@ -112,7 +69,7 @@ void main() {
 
     test('linux attach sends rect and devicePixelRatio', () async {
       record(null);
-      await const MpvSurfaceChannel().attach(
+      await const HdrSurfaceChannel().attach(
         7,
         0,
         rect: const Rect.fromLTWH(10.5, 20.25, 800, 450),
@@ -123,7 +80,7 @@ void main() {
         'handle': 7,
         'viewId': 0,
         'options': [
-          for (final (name, value) in surfaceAttachOptions(
+          for (final (name, value) in defaultHdrAttachOptions(
             platform: TargetPlatform.linux,
           ))
             [name, value],
@@ -136,14 +93,14 @@ void main() {
     test('macOS attach sends no rect', () async {
       debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
       record(null);
-      await const MpvSurfaceChannel().attach(3, 42);
+      await const HdrSurfaceChannel().attach(3, 42);
       final args = sent!.arguments as Map<Object?, Object?>;
       expect(args.keys, unorderedEquals(['handle', 'viewId', 'options']));
     });
 
     test('setRect sends logical rect and dpr', () async {
       record(null);
-      await const MpvSurfaceChannel().setRect(
+      await const HdrSurfaceChannel().setRect(
         7,
         const Rect.fromLTWH(1.5, 2, 640, 360.5),
         1.5,
@@ -163,7 +120,7 @@ void main() {
         'peak': 1000.0,
         'tagged': true,
       });
-      final target = await const MpvSurfaceChannel().appliedTarget(7);
+      final target = await const HdrSurfaceChannel().appliedTarget(7);
       expect(sent!.method, 'appliedTarget');
       expect(sent!.arguments, {'handle': 7});
       expect(target!.primaries, 'bt.2020');
@@ -179,23 +136,23 @@ void main() {
         'peak': null,
         'tagged': false,
       });
-      final target = await const MpvSurfaceChannel().appliedTarget(7);
+      final target = await const HdrSurfaceChannel().appliedTarget(7);
       expect(target!.peak, isNull);
       expect(target.tagged, isFalse);
     });
 
     test('appliedTarget is null without a plugin or on an error', () async {
-      expect(await const MpvSurfaceChannel().appliedTarget(7), isNull);
+      expect(await const HdrSurfaceChannel().appliedTarget(7), isNull);
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(
-            channel,
-            (call) async => throw PlatformException(code: 'no-window'),
-          );
-      expect(await const MpvSurfaceChannel().appliedTarget(7), isNull);
+        channel,
+        (call) async => throw PlatformException(code: 'no-window'),
+      );
+      expect(await const HdrSurfaceChannel().appliedTarget(7), isNull);
     });
 
     test('display parses the Linux fields', () {
-      final info = DisplayInfo.fromMap({
+      final info = HdrDisplayInfo.fromMap({
         'screenName': 'DP-2',
         'hdr': true,
         'primaries': 'bt2020',
@@ -213,7 +170,7 @@ void main() {
     });
 
     test('a macOS display map leaves the Linux fields empty', () {
-      final info = DisplayInfo.fromMap({
+      final info = HdrDisplayInfo.fromMap({
         'edrHeadroom': 2.0,
         'potentialHeadroom': 4.0,
         'screenName': 'Built-in',
@@ -225,24 +182,26 @@ void main() {
       expect(info.referenceLuminance, isNull);
     });
 
-    test('surfaceLost and display share the event channel', () async {
-      const events = EventChannel('mydia/mpv-surface/display');
+    test('display and surfaceLost share one event subscription', () async {
+      var listens = 0;
+      const events = EventChannel('media_kit_hdr/surface/events');
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockStreamHandler(
-            events,
-            MockStreamHandler.inline(
-              onListen: (arguments, sink) {
-                sink.success({'screenName': 'DP-2', 'hdr': true});
-                sink.success({'event': 'surfaceLost', 'handle': 9});
-              },
-            ),
-          );
+        events,
+        MockStreamHandler.inline(
+          onListen: (arguments, sink) {
+            listens++;
+            sink.success({'screenName': 'DP-2', 'hdr': true});
+            sink.success({'event': 'surfaceLost', 'handle': 9});
+          },
+        ),
+      );
       addTearDown(
         () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
             .setMockStreamHandler(events, null),
       );
-      const surface = MpvSurfaceChannel();
-      final displays = <DisplayInfo>[];
+      const surface = HdrSurfaceChannel();
+      final displays = <HdrDisplayInfo>[];
       final lost = <int>[];
       final a = surface.display.listen(displays.add);
       final b = surface.surfaceLost.listen(lost.add);
@@ -252,39 +211,39 @@ void main() {
 
       expect(displays.map((d) => d.screenName), ['DP-2']);
       expect(lost, [9]);
+      expect(listens, 1);
     });
 
     test(
       'a display listener that joins late gets the latest description',
       () async {
-        const events = EventChannel('mydia/mpv-surface/display');
+        const events = EventChannel('media_kit_hdr/surface/events');
         var listens = 0;
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
             .setMockStreamHandler(
-              events,
-              MockStreamHandler.inline(
-                onListen: (arguments, sink) {
-                  listens++;
-                  // The plugin replays only on the channel's first listen.
-                  sink.success({'screenName': 'DP-$listens', 'hdr': true});
-                },
-              ),
-            );
+          events,
+          MockStreamHandler.inline(
+            onListen: (arguments, sink) {
+              listens++;
+              // The plugin replays only on the channel's first listen.
+              sink.success({'screenName': 'DP-$listens', 'hdr': true});
+            },
+          ),
+        );
         addTearDown(
           () => TestDefaultBinaryMessengerBinding
-              .instance
-              .defaultBinaryMessenger
+              .instance.defaultBinaryMessenger
               .setMockStreamHandler(events, null),
         );
-        const surface = MpvSurfaceChannel();
+        const surface = HdrSurfaceChannel();
         final lost = surface.surfaceLost.listen((_) {});
-        final first = <DisplayInfo>[];
+        final first = <HdrDisplayInfo>[];
         final a = surface.display.listen(first.add);
         await pumpEventQueue();
         await a.cancel();
 
         // Stats closed and reopened while surfaceLost keeps the channel open.
-        final second = <DisplayInfo>[];
+        final second = <HdrDisplayInfo>[];
         final b = surface.display.listen(second.add);
         await pumpEventQueue();
         await b.cancel();
@@ -296,48 +255,34 @@ void main() {
 
         // With every listener gone the cache goes too: the next listen gets
         // the plugin's fresh replay, not a stale copy before it.
-        final third = <DisplayInfo>[];
+        final third = <HdrDisplayInfo>[];
         final c = surface.display.listen(third.add);
         await pumpEventQueue();
         await c.cancel();
         expect(third.map((d) => d.screenName), ['DP-2']);
       },
     );
-
-    test('surfaceEligibilityProvider never completes with an error', () async {
-      // Not a map: invokeMapMethod throws a TypeError, which the channel
-      // does not catch itself.
-      record('yes');
-      final container = ProviderContainer();
-      addTearDown(container.dispose);
-
-      final e = await container.read(surfaceEligibilityProvider.future);
-
-      expect(sent?.method, 'eligibility');
-      expect(e.surface, isFalse);
-      expect(e.gpuNextRenderer, isFalse);
-    });
   });
 
-  group('MpvSurfaceChannel.attach', () {
-    Future<Object?> sent(MpvSurfaceChannel surface) async {
+  group('HdrSurfaceChannel.attach', () {
+    Future<Object?> sent(HdrSurfaceChannel surface) async {
       Object? arguments;
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(channel, (call) async {
-            expect(call.method, 'attach');
-            arguments = call.arguments;
-            return null;
-          });
+        expect(call.method, 'attach');
+        arguments = call.arguments;
+        return null;
+      });
       await surface.attach(5, 0);
       return arguments;
     }
 
     test('sends the attach options', () async {
-      expect(await sent(const MpvSurfaceChannel()), {
+      expect(await sent(const HdrSurfaceChannel()), {
         'handle': 5,
         'viewId': 0,
         'options': [
-          for (final (name, value) in surfaceAttachOptions()) [name, value],
+          for (final (name, value) in defaultHdrAttachOptions()) [name, value],
         ],
       });
     });
@@ -345,7 +290,7 @@ void main() {
     test('sends the override instead, when given one', () async {
       expect(
         await sent(
-          const MpvSurfaceChannel.withAttachOptions([
+          const HdrSurfaceChannel(attachOptions: [
             ('vo', 'gpu-next'),
             ('gpu-api', 'nonexistent'),
           ]),

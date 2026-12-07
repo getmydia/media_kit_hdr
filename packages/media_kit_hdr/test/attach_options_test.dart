@@ -1,12 +1,11 @@
 import 'package:flutter/foundation.dart' show TargetPlatform;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:player/core/player/mpv_surface_channel.dart';
-import 'package:player/core/player/surface_attach_options.dart';
-import 'package:player/core/player/video_scaling.dart';
+import 'package:media_kit_hdr/src/attach_options.dart';
+import 'package:media_kit_hdr/src/surface_platform.dart';
 
 void main() {
   test('attach options follow wid in the documented order, without vid', () {
-    expect(surfaceAttachOptions(platform: TargetPlatform.macOS), const [
+    expect(defaultHdrAttachOptions(platform: TargetPlatform.macOS), const [
       ('vo', 'gpu-next'),
       ('gpu-api', 'vulkan'),
       ('gpu-context', 'macvk'),
@@ -23,7 +22,7 @@ void main() {
   });
 
   test('neither wid nor vid is in the list: the plugin owns both', () {
-    final names = surfaceAttachOptions().map((o) => o.$1);
+    final names = defaultHdrAttachOptions().map((o) => o.$1);
     expect(names, isNot(contains('wid')));
     expect(names, isNot(contains('vid')));
   });
@@ -39,24 +38,24 @@ void main() {
     }
   });
 
-  test('panscan is 0 for fit and 1 for fill', () {
-    expect(panscanFor(VideoScaling.fit), '0.0');
-    expect(panscanFor(VideoScaling.fill), '1.0');
+  test('panscan is 0 for contain and 1 for cover', () {
+    expect(panscanFor(HdrVideoFit.contain), '0.0');
+    expect(panscanFor(HdrVideoFit.cover), '1.0');
   });
 
   test('uses moltenvk on iOS and macvk on macOS', () {
     expect(
-      surfaceAttachOptions(platform: TargetPlatform.iOS),
+      defaultHdrAttachOptions(platform: TargetPlatform.iOS),
       contains(('gpu-context', 'moltenvk')),
     );
     expect(
-      surfaceAttachOptions(platform: TargetPlatform.macOS),
+      defaultHdrAttachOptions(platform: TargetPlatform.macOS),
       contains(('gpu-context', 'macvk')),
     );
   });
 
   test('linux options select the libmpv vo and no gpu context', () {
-    expect(surfaceAttachOptions(platform: TargetPlatform.linux), const [
+    expect(defaultHdrAttachOptions(platform: TargetPlatform.linux), const [
       ('vo', 'libmpv'),
       ('target-colorspace-hint', 'no'),
       ('scale', 'lanczos'),
@@ -70,7 +69,7 @@ void main() {
   });
 
   test('Windows uses gpu-next over d3d11 with d3d11va decode', () {
-    expect(surfaceAttachOptions(platform: TargetPlatform.windows), const [
+    expect(defaultHdrAttachOptions(platform: TargetPlatform.windows), const [
       ('vo', 'gpu-next'),
       ('gpu-api', 'd3d11'),
       ('target-colorspace-hint', 'no'),
@@ -86,7 +85,7 @@ void main() {
   });
 
   test('Windows names no gpu-context: d3d11 picks its own', () {
-    final names = surfaceAttachOptions(platform: TargetPlatform.windows)
+    final names = defaultHdrAttachOptions(platform: TargetPlatform.windows)
         .map((o) => o.$1);
     expect(names, isNot(contains('gpu-context')));
   });

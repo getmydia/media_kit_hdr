@@ -5,9 +5,17 @@ library;
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform;
 
-import 'video_scaling.dart';
+/// How the video sits in the surface: the surface's equivalent of the
+/// `BoxFit` that media_kit's `Video` takes.
+enum HdrVideoFit {
+  /// The whole picture is visible, with bars where the aspect ratios differ.
+  contain,
 
-/// The options `MpvSurfacePlugin.attach` writes after `wid` and before
+  /// The picture fills the box and the overflow is cropped.
+  cover,
+}
+
+/// The options the plugin's `attach` writes after `wid` and before
 /// `vid=auto`, in order.
 ///
 /// The output first: gpu-next over Vulkan (MoltenVK) on the host view,
@@ -33,7 +41,7 @@ import 'video_scaling.dart';
 /// `hwdec`, so mpv keeps its own default (software decode). The plugin turns
 /// `target-colorspace-hint` into a colour target and a surface tag rather
 /// than handing it to mpv, which ignores it on the render API.
-List<(String, String)> surfaceAttachOptions({TargetPlatform? platform}) {
+List<(String, String)> defaultHdrAttachOptions({TargetPlatform? platform}) {
   final target = platform ?? defaultTargetPlatform;
   if (target == TargetPlatform.windows) {
     return const [
@@ -83,14 +91,13 @@ const _qualityOptions = [
 /// grey and 60% darker in the shadows than on the sRGB swapchain mpv uses
 /// with the hint off, where it renders SDR as-is like the texture path.
 String? colorspaceHintFor(String? gamma) => switch (gamma) {
-  null || '' || 'auto' => null,
-  'pq' || 'hlg' => 'yes',
-  _ => 'no',
-};
+      null || '' || 'auto' => null,
+      'pq' || 'hlg' => 'yes',
+      _ => 'no',
+    };
 
-/// mpv's `panscan` for [scaling]: the surface's equivalent of the `BoxFit`
-/// the texture path puts on `Video`.
-String panscanFor(VideoScaling scaling) => switch (scaling) {
-  VideoScaling.fit => '0.0',
-  VideoScaling.fill => '1.0',
-};
+/// mpv's `panscan` for [fit].
+String panscanFor(HdrVideoFit fit) => switch (fit) {
+      HdrVideoFit.contain => '0.0',
+      HdrVideoFit.cover => '1.0',
+    };
