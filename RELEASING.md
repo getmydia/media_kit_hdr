@@ -44,11 +44,14 @@ Also confirm the duplicate-libmpv guard on a Mac and on Windows: `.github/script
 
 ## Publishing to pub.dev
 
-Each package publishes from its own tag, `<package>-v<version>`, for example `media_kit_hdr-v0.1.0` or `media_kit_hdr_libs_windows-v0.1.0`. Once a package belongs to the project's verified pub.dev publisher and automated publishing is enabled in its pub.dev admin page for this repository with the tag pattern `<package>-v{{version}}`, pushing the tag runs the GitHub Actions publish job. The first publish of each package is manual (`dart pub publish` from the package directory), since automated publishing needs the package to exist.
+Releases publish from CI only, never from a laptop. Each package publishes from its own tag, `<package>-v<version>`, for example `media_kit_hdr-v0.1.0` or `media_kit_hdr_libs_windows-v0.1.0`. Pushing one runs `.github/workflows/publish.yml`, which checks that the package's `pubspec.yaml` declares the tag's version and publishes it with an OIDC token from GitHub, in the `pub.dev` deployment environment. No pub.dev credential is stored in the repository.
+
+Each package belongs to the project's verified pub.dev publisher, and its pub.dev admin page enables automated publishing from GitHub Actions with this repository (https://github.com/getmydia/media_kit_hdr), tag pattern `<package>-v{{version}}` and required environment `pub.dev`. A new package needs one manual publish first, because automated publishing can only be enabled on a package that exists; the four packages here were bootstrapped as `0.0.1-dev`.
 
 For each release:
 
-1. Set the package's `version` (drop `-dev`), bump each podspec's `s.version` to match, and add its `CHANGELOG.md` entry. The example's `^0.1.0-dev` constraints already accept the release.
-2. Run `dart pub publish --dry-run` in each package, then the device checks above.
-3. Merge, then tag the merge commit: `git tag media_kit_hdr-v0.1.0 && git push origin media_kit_hdr-v0.1.0`.
+1. Set the package's `version`, bump each podspec's `s.version` to match, add its `CHANGELOG.md` entry, and raise the example's constraints if the release breaks them.
+2. Run `flutter pub publish --dry-run` in each package, then the device checks above when the release touches native code or a libmpv pin.
+3. Merge, then tag the merge commit and push the tag: `git tag media_kit_hdr-v0.1.0 && git push origin media_kit_hdr-v0.1.0`.
 4. Publish the libs packages before `media_kit_hdr` when a release changes both, so its README's install instructions resolve.
+5. Check the Publish run, and the version on `https://pub.dev/packages/<package>`.
