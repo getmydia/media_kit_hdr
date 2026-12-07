@@ -322,6 +322,28 @@ void main() {
     expect(await controller.attach(), HdrAttachResult.refused);
   });
 
+  testWidgets(
+    'attach returns refused when attach-failed arrives after a racing detach',
+    (tester) async {
+      final surface = _Surface()
+        ..attachGate = Completer<void>()
+        ..attachError = PlatformException(code: attachRefusedCode);
+      final controller = _controller(surface, handle: 5);
+      _viewCreated(controller);
+
+      HdrAttachResult? attached;
+      unawaited(controller.attach().then((v) => attached = v));
+      await tester.pump();
+      final detaching = controller.detach();
+      await tester.pump();
+      surface.attachGate!.complete();
+      await tester.pump();
+      await detaching;
+
+      expect(attached, HdrAttachResult.refused);
+    },
+  );
+
   testWidgets('a plugin failure outside mpv is not a refusal', (tester) async {
     for (final code in [hostFailedCode, windowGoneCode, 'unavailable', 'bad']) {
       final surface = _Surface()..attachError = PlatformException(code: code);
@@ -505,6 +527,28 @@ void main() {
 
         expect(attached, HdrAttachResult.lost);
         expect(controller.isLost, isTrue);
+      },
+    );
+
+    testWidgets(
+      'attach returns lost when a PlatformException arrives after surfaceLost',
+      (tester) async {
+        _onLinux();
+        final surface = _Surface()
+          ..attachGate = Completer<void>()
+          ..attachError = PlatformException(code: attachRefusedCode);
+        final controller = _controller(surface, handle: 8);
+        controller.onRect(const Rect.fromLTWH(0, 0, 400, 300), 1);
+
+        HdrAttachResult? attached;
+        unawaited(controller.attach().then((v) => attached = v));
+        await tester.pump();
+        surface.lostEvents.add(8);
+        await tester.pump();
+        surface.attachGate!.complete();
+        await tester.pump();
+
+        expect(attached, HdrAttachResult.lost);
       },
     );
 

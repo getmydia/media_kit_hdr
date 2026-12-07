@@ -229,7 +229,6 @@ class HdrVideoController {
           .timeout(_attachReplyTimeout);
     } on PlatformException catch (e) {
       debugPrint('[media_kit_hdr] attach failed: ${e.code} ${e.message}');
-      if (_cancelled.isCompleted) return HdrAttachResult.cancelled;
       if (isLost) return HdrAttachResult.lost;
       return e.code == attachRefusedCode
           ? HdrAttachResult.refused
