@@ -17,7 +17,7 @@ mpv runs `gpu-next` on Direct3D 11 (`gpu-api=d3d11`, D3D11VA decode; there is no
 
 The plugin registers one top-level window-proc delegate (`RegisterTopLevelWindowProcDelegate`), which the stock runner template reaches through `HandleTopLevelWindowProc`. It never consumes a message. It keeps the host aligned, sends display events, and runs its shutdown on `WM_DESTROY`, before the runner's own teardown stops the engine. No app code is needed.
 
-Because it is one delegate among others, it no longer sees top-level messages ahead of Flutter and every other plugin. A windowing plugin whose delegate runs first and consumes `WM_WINDOWPOSCHANGED`, `WM_SIZE` or `WM_MOVE` leaves the host misaligned. Plugin delegates run in registration order, which is alphabetical.
+Because it is one delegate among others, it no longer sees top-level messages ahead of Flutter and every other plugin. A windowing plugin whose delegate runs first and consumes `WM_WINDOWPOSCHANGED`, `WM_SIZE` or `WM_MOVE` leaves the host misaligned. The order of plugin delegates is not under this plugin's control.
 
 The template registers plugins before it parents the view under the top-level window, while the view still sits under `HWND_MESSAGE`. The plugin therefore resolves the top-level window lazily, from the first message its delegate receives or `GetAncestor(view, GA_ROOT)` at the first call, never at registration. Replies from the worker thread wake the platform thread through a message-only window the plugin owns, so they never depend on that resolution.
 

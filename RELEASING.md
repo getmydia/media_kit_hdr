@@ -11,7 +11,7 @@ Both packages download the `video-hdr` xcframeworks from a release of https://gi
 1. In the fork, rebase or change the patch (libplacebo, MoltenVK, the `wid` host patch), and build the `video-hdr` tarballs.
 2. Run the Apple EDR smoke step (below) on the macOS tarball before tagging.
 3. Tag and publish a release of the fork. Its tarballs are named `libmpv-xcframeworks_<tag>_<macos|ios>-universal-video-hdr.tar.gz`.
-4. In `packages/media_kit_hdr_libs_macos/macos/Makefile` and `packages/media_kit_hdr_libs_ios/ios/Makefile`, set `MPV_XCFRAMEWORKS_VERSION` to the new tag and `MPV_XCFRAMEWORKS_SHA256SUM` to the tarball's `shasum -a 256`. The two packages may sit on different tags.
+4. In `packages/media_kit_hdr_libs_macos/macos/Makefile` and `packages/media_kit_hdr_libs_ios/ios/Makefile`, set `MPV_XCFRAMEWORKS_VERSION` to the new tag (also in the trailing `# .../releases/tag/<tag>` comment on that line) and `MPV_XCFRAMEWORKS_SHA256SUM` to the tarball's `shasum -a 256`. The two packages may sit on different tags.
 5. Delete the package's `.cache` and `Frameworks` directories, run `pod install` in the example's `macos/` or `ios/` (the podspec's `make` fetches the frameworks; an incremental build may skip it), rebuild, and run the device checks.
 
 ### Windows

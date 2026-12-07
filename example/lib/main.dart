@@ -55,6 +55,10 @@ class _PlayerPageState extends State<PlayerPage> {
   // from a superseded playback is ignored instead of touching its successor.
   int _session = 0;
 
+  // Set synchronously by the first fallback of a session: the surface loss
+  // and the output check can both ask for one.
+  bool _fellBack = false;
+
   @override
   void initState() {
     super.initState();
@@ -84,6 +88,7 @@ class _PlayerPageState extends State<PlayerPage> {
 
   Future<void> _open(String source) async {
     final session = ++_session;
+    _fellBack = false;
     setState(() {
       _output = Output.none;
       _appliedTarget = null;
@@ -154,7 +159,8 @@ class _PlayerPageState extends State<PlayerPage> {
   /// surface left off.
   Future<void> _fallBack(int session, String source, String why) async {
     final player = _player;
-    if (player == null) return;
+    if (player == null || _fellBack) return;
+    _fellBack = true;
     final position = player.state.position;
     final hdr = _hdr;
     _hdr = null;

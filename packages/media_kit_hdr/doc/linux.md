@@ -55,7 +55,7 @@ The plugin takes the `FlView` from `fl_plugin_registrar_get_view` and finds the 
 
 ## Building
 
-The plugin's `CMakeLists.txt` takes the pkg-config dependencies (`wayland-client`, `wayland-egl`, `egl`, `mpv`, `wayland-protocols>=1.41`), generates the color-management-v1 client code with `wayland-scanner` into the build tree, and builds with C++17. Its two unit tests (`color_target_test`, `output_description_test`) plus `call_queue_test` run standalone:
+The plugin's `CMakeLists.txt` takes the pkg-config dependencies (`wayland-client`, `wayland-egl`, `egl`, `mpv`, `wayland-protocols>=1.41`), generates the color-management-v1 client code with `wayland-scanner` into the build tree, and builds with C++17. Its three unit tests (`color_target_test`, `output_description_test`, `call_queue_test`) run standalone:
 
     cmake -S packages/media_kit_hdr/linux -B build/ctest -DBUILD_TESTING=ON
     cmake --build build/ctest && ctest --test-dir build/ctest
