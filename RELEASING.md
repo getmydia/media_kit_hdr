@@ -46,7 +46,7 @@ Also confirm the duplicate-libmpv guard on a Mac and on Windows: `.github/script
 
 Releases publish from CI only, never from a laptop. Each package publishes from its own tag, `<package>-v<version>`, for example `media_kit_hdr-v0.1.0` or `media_kit_hdr_libs_windows-v0.1.0`. Pushing one runs `.github/workflows/publish.yml`, which checks that the package's `pubspec.yaml` declares the tag's version and publishes it with an OIDC token from GitHub, in the `pub.dev` deployment environment. No pub.dev credential is stored in the repository.
 
-Each package belongs to the mydia.dev verified publisher, and its pub.dev admin page enables automated publishing from GitHub Actions with repository `getmydia/media_kit_hdr`, tag pattern `<package>-v{{version}}` and required environment `pub.dev`. A new package needs one manual publish first, because automated publishing can only be enabled on a package that exists; the four packages here were bootstrapped as `0.0.1-dev`.
+Each package belongs to the project's verified pub.dev publisher, and its pub.dev admin page enables automated publishing from GitHub Actions with this repository (https://github.com/getmydia/media_kit_hdr), tag pattern `<package>-v{{version}}` and required environment `pub.dev`. A new package needs one manual publish first, because automated publishing can only be enabled on a package that exists; the four packages here were bootstrapped as `0.0.1-dev`.
 
 For each release:
 
