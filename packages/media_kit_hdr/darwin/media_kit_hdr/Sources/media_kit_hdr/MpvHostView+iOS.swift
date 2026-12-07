@@ -1,8 +1,9 @@
+#if os(iOS)
 import Flutter
 import QuartzCore
 import UIKit
 
-/// The `mydia/mpv-surface` platform view on iOS. Backed directly by a
+/// The `media_kit_hdr/surface-view` platform view on iOS. Backed directly by a
 /// `CAMetalLayer` whose pointer is passed as mpv's `wid` so MoltenVK /
 /// libplacebo renders straight into this view.
 final class MpvHostView: UIView {
@@ -123,3 +124,4 @@ final class MpvPlatformView: NSObject, FlutterPlatformView {
     hostView
   }
 }
+#endif

@@ -1,8 +1,10 @@
+#if os(macOS)
 import Cocoa
 import QuartzCore
 
-/// The `mydia/mpv-surface` platform view. mpv's mac video output adds its
-/// own view inside this one, found through the `wid` the plugin passes it.
+/// The `media_kit_hdr/surface-view` platform view on macOS. mpv's mac video
+/// output adds its own view inside this one, found through the `wid` the
+/// plugin passes it.
 final class MpvHostView: NSView {
   /// The `mpv_handle` address whose video output lives in this view, set
   /// when `attach` arrives and cleared when a detach for it is requested.
@@ -17,6 +19,14 @@ final class MpvHostView: NSView {
   /// still attached (hot restart, an error path that skipped `detach`).
   var onLeaveWindow: ((Int) -> Void)?
 
+  /// Called when the screen this view's window is on may have changed:
+  /// with `true` when the view joins a window (report only a change), with
+  /// `false` when the window moves to another screen (always report).
+  var onScreenChange: ((_ onlyIfChanged: Bool) -> Void)?
+
+  /// The observer of the current window's screen changes. Main only.
+  private var screenObserver: NSObjectProtocol?
+
   override init(frame frameRect: NSRect) {
     super.init(frame: frameRect)
     wantsLayer = true
@@ -26,6 +36,10 @@ final class MpvHostView: NSView {
   @available(*, unavailable)
   required init?(coder: NSCoder) {
     fatalError("init(coder:) is not supported")
+  }
+
+  deinit {
+    if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }
   }
 
   /// The EDR state each `CAMetalLayer` under this view had when it was last
@@ -115,4 +129,19 @@ final class MpvHostView: NSView {
     attachedHandle = nil
     onLeaveWindow?(handle)
   }
+
+  /// Watches the new window's screen changes, the window whose screen the
+  /// plugin reports, and stops watching the old one's.
+  override func viewDidMoveToWindow() {
+    super.viewDidMoveToWindow()
+    let center = NotificationCenter.default
+    if let screenObserver { center.removeObserver(screenObserver) }
+    screenObserver = nil
+    guard let window else { return }
+    screenObserver = center.addObserver(
+      forName: NSWindow.didChangeScreenNotification, object: window, queue: .main
+    ) { [weak self] _ in self?.onScreenChange?(false) }
+    onScreenChange?(true)
+  }
 }
+#endif

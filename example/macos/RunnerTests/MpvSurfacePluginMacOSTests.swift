@@ -3,7 +3,7 @@ import FlutterMacOS
 import QuartzCore
 import XCTest
 
-@testable import Mydia_Player
+@testable import media_kit_hdr
 
 /// How the shared MpvSurface tests make and drive a plugin on macOS.
 enum MpvSurfaceTestHost {
@@ -151,5 +151,66 @@ final class MpvSurfacePluginMacOSTests: MpvSurfaceTestCase {
     view.removeFromSuperview()
 
     XCTAssertTrue(window.firstResponder === other)
+  }
+
+  // MARK: eligibility
+
+  func testEligibilityIsAlwaysEligibleOnMacOS() {
+    XCTAssertTrue(MpvSurfacePlugin.osSupportsSurface)
+    let reply = call(makePlugin(api: FakeMpvApi()), "eligibility", [:]) as? [String: Any]
+    XCTAssertEqual(reply?["eligible"] as? Bool, true)
+    XCTAssertNil(reply?["reason"])
+  }
+
+  // MARK: registration without a window
+
+  func testHostViewsAskForTheFlutterViewWhenNoneWasSet() {
+    let plugin = makePlugin(api: FakeMpvApi())
+    let flutter = NSView()
+    var asked = 0
+    plugin.resolveFocusFallback = {
+      asked += 1
+      return flutter
+    }
+
+    XCTAssertTrue(makeView(plugin).focusFallback === flutter)
+    XCTAssertEqual(asked, 1)
+  }
+
+  // MARK: display
+
+  func testDisplayEventsUseHostViewWindow() throws {
+    let plugin = makePlugin(api: FakeMpvApi())
+    var events: [[String: Any]] = []
+    _ = plugin.onListen(withArguments: nil) { event in
+      if let event = event as? [String: Any] { events.append(event) }
+    }
+    let view = makeView(plugin)
+    let window = makeWindow(holding: view)
+    defer { window.close() }
+    let screen = try XCTUnwrap(
+      window.screen ?? NSScreen.main, "no screen to report on this runner")
+    XCTAssertTrue(plugin.hostWindow === window)
+
+    let before = events.count
+    NotificationCenter.default.post(name: NSWindow.didChangeScreenNotification, object: window)
+
+    XCTAssertEqual(events.count, before + 1, "the host window's screen change was not reported")
+    XCTAssertEqual(events.last?["screenName"] as? String, screen.localizedName)
+    XCTAssertEqual(
+      events.last?["potentialHeadroom"] as? Double,
+      Double(screen.maximumPotentialExtendedDynamicRangeColorComponentValue))
+
+    // Another window's screen is not the video's.
+    let other = makeWindow()
+    defer { other.close() }
+    NotificationCenter.default.post(name: NSWindow.didChangeScreenNotification, object: other)
+    XCTAssertEqual(events.count, before + 1, "another window's screen change was reported")
+
+    // Out of the window, the view stops watching it.
+    view.removeFromSuperview()
+    NotificationCenter.default.post(name: NSWindow.didChangeScreenNotification, object: window)
+    XCTAssertEqual(events.count, before + 1, "a window the view left was still watched")
+    withExtendedLifetime(view) {}
   }
 }

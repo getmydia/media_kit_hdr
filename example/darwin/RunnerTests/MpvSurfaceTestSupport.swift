@@ -1,18 +1,19 @@
 #if os(iOS)
   import Flutter
   import UIKit
-  @testable import Runner
 #elseif os(macOS)
   import Cocoa
   import FlutterMacOS
-  @testable import Mydia_Player
 #endif
 import QuartzCore
 import XCTest
 
-// Shared by the iOS and macOS RunnerTests targets. Each platform test file
-// defines `MpvSurfaceTestHost`, the few calls that differ between UIKit and
-// AppKit.
+@testable import media_kit_hdr
+
+// Shared by the iOS and macOS RunnerTests targets of the example app (each
+// project's RunnerTests group references this folder). Each platform test
+// file defines `MpvSurfaceTestHost`, the few calls that differ between UIKit
+// and AppKit.
 
 final class FakeMpvApi: MpvApi {
   struct Call: Equatable {
@@ -173,7 +174,7 @@ class MpvSurfaceTestCase: XCTestCase {
   ) -> MpvSurfacePlugin {
     MpvSurfaceTestHost.makePlugin(
       api: api,
-      queue: DispatchQueue(label: "dev.mydia.mpv-surface.test"),
+      queue: DispatchQueue(label: "media_kit_hdr.surface.test"),
       now: { clock.now },
       sleep: sleep ?? { clock.sleep($0) },
       pollInterval: 0.05,
@@ -225,7 +226,7 @@ class MpvSurfaceTestCase: XCTestCase {
     var events: [[String: Any]] = []
     let plugin = MpvSurfaceTestHost.makePlugin(
       api: FakeMpvApi(),
-      queue: DispatchQueue(label: "dev.mydia.mpv-surface.test"),
+      queue: DispatchQueue(label: "media_kit_hdr.surface.test"),
       now: { 0 }, sleep: { _ in }, pollInterval: 0.05, log: { _ in },
       displayInfo: { info },
       scheduleTimer: timer.schedule)

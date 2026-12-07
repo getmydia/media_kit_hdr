@@ -10,14 +10,17 @@
 /// `AppKitView` on macOS), and makes every mpv write that creates, changes or
 /// destroys that output.
 ///
-/// This file is compiled into both Runner targets. What UIKit and AppKit do
+/// This file is compiled for both platforms. What UIKit and AppKit do
 /// differently lives in `MpvSurfacePlugin+iOS.swift` and
 /// `MpvSurfacePlugin+macOS.swift`, next to each platform's `MpvHostView`.
+/// `MediaKitHdrPlugin` is the class Flutter's generated registrant calls.
 ///
 /// Every mpv call runs on one serial background queue, in arrival order, and
 /// replies hop back to main, so mpv never blocks or deadlocks the UI thread.
 ///
-/// Method channel `mydia/mpv-surface`:
+/// Method channel `media_kit_hdr/surface`:
+/// - `eligibility() -> {eligible, reason?}`: answered from the OS version
+///   alone. macOS is always eligible; iOS below 16 answers `osTooOld`.
 /// - `attach({handle, viewId, options}) -> null`: sets `wid` to the host
 ///   view's `mpvWid`, each `[name, value]` option in order, then `vid=auto`.
 ///   An error (`attach-failed`) when mpv refuses `wid` or `vid`; a refused
@@ -31,18 +34,20 @@
 /// - `detach({handle}) -> null`: sets `vid=no` and waits up to 3 s for
 ///   `current-vo` to clear. If it does not, the host views stay retained
 ///   for good: mpv may still draw into them.
+/// - `setRect` and `appliedTarget` are Linux calls: `null` here.
 ///
-/// Event channel `mydia/mpv-surface/display`:
+/// Event channel `media_kit_hdr/surface/events`:
 /// `{edrHeadroom, potentialHeadroom, screenName}` for the screen the video
 /// is on, sent on listen, on the platform's screen notifications, and, while
 /// any host view is attached, whenever a once-a-second re-read finds it
 /// changed. The same tick re-commits each attached view's EDR layer state
 /// from the main thread (`MpvHostView.commitEdrState`).
 final class MpvSurfacePlugin: NSObject, FlutterPlatformViewFactory, FlutterStreamHandler {
-  static let channelName = "mydia/mpv-surface"
-  static let displayChannelName = "mydia/mpv-surface/display"
-  static let viewType = "mydia/mpv-surface"
-  static let queueLabel = "dev.mydia.mpv-surface"
+  static let channelName = "media_kit_hdr/surface"
+  static let displayChannelName = "media_kit_hdr/surface/events"
+  static let viewType = "media_kit_hdr/surface-view"
+  static let queueLabel = "media_kit_hdr.surface"
+  static let logPrefix = "[media_kit_hdr]"
   static let startTimeout: TimeInterval = 2
   static let detachTimeout: TimeInterval = 3
   static let defaultPollInterval: TimeInterval = 0.05
@@ -98,10 +103,12 @@ final class MpvSurfacePlugin: NSObject, FlutterPlatformViewFactory, FlutterStrea
     /// Which handles are suspended while the app is in the background.
     let suspension: BackgroundSuspension
   #elseif os(macOS)
-    /// The window the video is shown in, whose screen is reported.
-    weak var window: NSWindow?
     /// Flutter's view, where a host view returns keyboard focus it holds.
+    /// When unset, `resolveFocusFallback` is asked at each host view's
+    /// creation: the registrar's view may not exist yet at registration.
     weak var focusFallback: NSView?
+    /// Finds Flutter's view when `focusFallback` is unset.
+    var resolveFocusFallback: (() -> NSView?)?
   #endif
 
   /// Reads the display info; nil falls back to `currentScreenInfo()`.
@@ -119,7 +126,7 @@ final class MpvSurfacePlugin: NSObject, FlutterPlatformViewFactory, FlutterStrea
       now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
       sleep: @escaping (TimeInterval) -> Void = { Thread.sleep(forTimeInterval: $0) },
       pollInterval: TimeInterval = MpvSurfacePlugin.defaultPollInterval,
-      log: @escaping (String) -> Void = { NSLog("MpvSurface: %@", $0) },
+      log: @escaping (String) -> Void = { NSLog("%@ %@", MpvSurfacePlugin.logPrefix, $0) },
       displayInfo: (() -> DisplayInfo?)? = nil,
       scheduleTimer: @escaping ScheduleTimer = MpvSurfacePlugin.mainRunLoopTimer,
       beginBackgroundTask: @escaping BeginBackgroundTask = { name, handler in
@@ -152,7 +159,7 @@ final class MpvSurfacePlugin: NSObject, FlutterPlatformViewFactory, FlutterStrea
       now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
       sleep: @escaping (TimeInterval) -> Void = { Thread.sleep(forTimeInterval: $0) },
       pollInterval: TimeInterval = MpvSurfacePlugin.defaultPollInterval,
-      log: @escaping (String) -> Void = { NSLog("MpvSurface: %@", $0) },
+      log: @escaping (String) -> Void = { NSLog("%@ %@", MpvSurfacePlugin.logPrefix, $0) },
       displayInfo: (() -> DisplayInfo?)? = nil,
       scheduleTimer: @escaping ScheduleTimer = MpvSurfacePlugin.mainRunLoopTimer
     ) {
@@ -185,7 +192,8 @@ final class MpvSurfacePlugin: NSObject, FlutterPlatformViewFactory, FlutterStrea
   }
 
   /// Wires both channels to `plugin`. Each platform's `register` calls this
-  /// after registering the view factory.
+  /// after registering the view factory. The channels hold the plugin only
+  /// weakly; the registrar keeps it alive (see `MediaKitHdrPlugin`).
   static func connectChannels(_ plugin: MpvSurfacePlugin, messenger: FlutterBinaryMessenger) {
     let methods = FlutterMethodChannel(name: channelName, binaryMessenger: messenger)
     methods.setMethodCallHandler { [weak plugin] call, result in
@@ -227,10 +235,43 @@ final class MpvSurfacePlugin: NSObject, FlutterPlatformViewFactory, FlutterStrea
     #endif
   }
 
+  // MARK: Eligibility
+
+  /// Whether this OS can host the surface: every macOS the plugin builds for
+  /// (12 and later), and iOS 16 and later, where the EDR headroom and
+  /// `CAMetalLayer.wantsExtendedDynamicRangeContent` exist.
+  static var osSupportsSurface: Bool {
+    #if os(iOS)
+      if #available(iOS 16.0, *) { return true }
+      return false
+    #else
+      return true
+    #endif
+  }
+
+  /// The `eligibility` reply: `{eligible: true}`, or `{eligible: false,
+  /// reason: "osTooOld"}` when the OS is too old.
+  static func eligibilityReply(osSupported: Bool) -> [String: Any] {
+    if osSupported { return ["eligible": true] }
+    return ["eligible": false, "reason": "osTooOld"]
+  }
+
   // MARK: Method channel
 
   /// Runs on the main thread, where the platform channel delivers calls.
   func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    // The calls that need no handle, or that only Linux implements.
+    switch call.method {
+    case "eligibility":
+      result(Self.eligibilityReply(osSupported: Self.osSupportsSurface))
+      return
+    case "setRect", "appliedTarget":
+      result(nil)
+      return
+    default:
+      break
+    }
+
     let args = call.arguments as? [String: Any] ?? [:]
     guard let handleValue = (args["handle"] as? NSNumber)?.intValue,
       let handle = OpaquePointer(bitPattern: handleValue)

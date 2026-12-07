@@ -3,7 +3,7 @@ import QuartzCore
 import UIKit
 import XCTest
 
-@testable import Runner
+@testable import media_kit_hdr
 
 /// How the shared MpvSurface tests make and drive a plugin on iOS.
 enum MpvSurfaceTestHost {
@@ -48,7 +48,7 @@ final class MpvSurfacePluginIOSTests: MpvSurfaceTestCase {
   ) -> MpvSurfacePlugin {
     MpvSurfaceTestHost.makePlugin(
       api: api,
-      queue: DispatchQueue(label: "dev.mydia.mpv-surface.test"),
+      queue: DispatchQueue(label: "media_kit_hdr.surface.test"),
       now: { clock.now },
       sleep: { clock.sleep($0) },
       pollInterval: 0.05,
@@ -300,5 +300,18 @@ final class MpvSurfacePluginIOSTests: MpvSurfaceTestCase {
     XCTAssertFalse(view.isUserInteractionEnabled)
     XCTAssertEqual(view.backgroundColor, .black)
     XCTAssertTrue(view.metalLayer.isOpaque)
+  }
+
+  // MARK: eligibility
+
+  func testEligibilityAnswersEligibleFromIOS16AndOsTooOldBelow() {
+    let reply = call(makePlugin(api: FakeMpvApi()), "eligibility", [:]) as? [String: Any]
+    if #available(iOS 16.0, *) {
+      XCTAssertEqual(reply?["eligible"] as? Bool, true)
+      XCTAssertNil(reply?["reason"])
+    } else {
+      XCTAssertEqual(reply?["eligible"] as? Bool, false)
+      XCTAssertEqual(reply?["reason"] as? String, "osTooOld")
+    }
   }
 }

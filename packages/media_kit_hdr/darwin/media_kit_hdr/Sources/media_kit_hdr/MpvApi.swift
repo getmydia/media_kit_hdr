@@ -12,12 +12,13 @@ protocol MpvApi: AnyObject {
   func getString(_ h: OpaquePointer, _ k: String) -> String?
 }
 
-/// libmpv as loaded into the process by media_kit's `Mpv.framework`.
+/// libmpv as loaded into the process by the libs package's `Mpv.framework`.
 ///
-/// The symbols are resolved at runtime rather than linked, so the Runner
-/// target needs no link settings for a framework a pod already embeds. If
-/// they cannot be found, every call fails with `MPV_ERROR_NOT_IMPLEMENTED`
-/// and the failure is logged once.
+/// The symbols are resolved at runtime rather than linked, so this plugin
+/// declares no dependency on the libs package that embeds the framework
+/// (`media_kit_hdr_libs_macos` or `media_kit_hdr_libs_ios`). If they cannot
+/// be found, every call fails with `MPV_ERROR_NOT_IMPLEMENTED` and the
+/// failure is logged once.
 final class LiveMpvApi: MpvApi {
   static let shared = LiveMpvApi()
 
@@ -75,7 +76,7 @@ final class LiveMpvApi: MpvApi {
     defer { lock.unlock() }
     if !loggedMissing {
       loggedMissing = true
-      NSLog("MpvSurface: libmpv symbols not found in the process; mpv calls are no-ops")
+      NSLog("[media_kit_hdr] libmpv symbols not found in the process; mpv calls are no-ops")
     }
     return nil
   }

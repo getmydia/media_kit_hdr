@@ -1,3 +1,4 @@
+#if os(iOS)
 import Flutter
 import UIKit
 
@@ -5,8 +6,10 @@ import UIKit
 /// the active screen's headroom, and suspending video output while the app
 /// is in the background.
 extension MpvSurfacePlugin {
-  /// Registers the view factory and both channels. The caller holds the
-  /// returned plugin; the channels only hold it through their handlers.
+  /// Registers the view factory and both channels, and returns the plugin.
+  /// `MediaKitHdrPlugin.register(with:)` publishes it, which keeps it alive.
+  /// The plugin subscribes to the `UIApplication` lifecycle notifications
+  /// itself, so the app delegate needs no code for backgrounding.
   static func register(with registrar: FlutterPluginRegistrar) -> MpvSurfacePlugin {
     let plugin = MpvSurfacePlugin()
     registrar.register(plugin, withId: viewType)
@@ -97,7 +100,7 @@ extension MpvSurfacePlugin {
       endTask(id)
     }
 
-    taskId = suspension.beginBackgroundTask("dev.mydia.mpv-surface.background-detach") {
+    taskId = suspension.beginBackgroundTask("\(Self.queueLabel).background-detach") {
       if Thread.isMainThread {
         finishTask()
       } else {
@@ -169,3 +172,4 @@ extension MpvSurfacePlugin {
     return handles
   }
 }
+#endif

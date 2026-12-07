@@ -1,17 +1,65 @@
 #if os(iOS)
   import Flutter
   import UIKit
-  @testable import Runner
 #elseif os(macOS)
   import Cocoa
   import FlutterMacOS
-  @testable import Mydia_Player
 #endif
 import QuartzCore
 import XCTest
 
-/// The MpvSurface plugin behavior both platforms share.
+@testable import media_kit_hdr
+
+/// The surface plugin behavior both platforms share.
 final class MpvSurfacePluginCoreTests: MpvSurfaceTestCase {
+  // MARK: names
+
+  func testChannelAndViewTypeNamesMatchTheDartSide() {
+    // lib/src/surface_platform.dart: HdrSurfaceChannel and hdrSurfaceViewType.
+    XCTAssertEqual(MpvSurfacePlugin.channelName, "media_kit_hdr/surface")
+    XCTAssertEqual(MpvSurfacePlugin.displayChannelName, "media_kit_hdr/surface/events")
+    XCTAssertEqual(MpvSurfacePlugin.viewType, "media_kit_hdr/surface-view")
+  }
+
+  // MARK: eligibility
+
+  func testEligibilityNeedsNoHandleAndTouchesNoMpv() {
+    let api = FakeMpvApi()
+    let plugin = makePlugin(api: api)
+
+    let reply = call(plugin, "eligibility", [:]) as? [String: Any]
+
+    XCTAssertEqual(reply?["eligible"] as? Bool, MpvSurfacePlugin.osSupportsSurface)
+    XCTAssertEqual(api.calls, [])
+  }
+
+  func testEligibilityReplyNamesOsTooOldWhenTheOSFallsShort() {
+    let yes = MpvSurfacePlugin.eligibilityReply(osSupported: true)
+    XCTAssertEqual(yes["eligible"] as? Bool, true)
+    XCTAssertNil(yes["reason"])
+
+    let no = MpvSurfacePlugin.eligibilityReply(osSupported: false)
+    XCTAssertEqual(no["eligible"] as? Bool, false)
+    // HdrIneligibleReason.osTooOld.name on the Dart side.
+    XCTAssertEqual(no["reason"] as? String, "osTooOld")
+  }
+
+  // MARK: Linux-only calls
+
+  func testLinuxOnlyCallsAnswerNullWithoutTouchingMpv() {
+    let api = FakeMpvApi()
+    let plugin = makePlugin(api: api)
+
+    let rect = call(
+      plugin, "setRect",
+      ["handle": handle, "rect": [0.0, 0.0, 10.0, 10.0], "devicePixelRatio": 2.0])
+    let target = call(plugin, "appliedTarget", ["handle": handle])
+
+    XCTAssertNil(rect)
+    XCTAssertNil(target)
+    XCTAssertEqual(api.calls, [])
+  }
+
   // MARK: attach
 
   func testAttachSetsWidFirstAndVidAutoLast() {

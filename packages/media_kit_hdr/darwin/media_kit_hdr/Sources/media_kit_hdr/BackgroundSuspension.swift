@@ -1,3 +1,4 @@
+#if os(iOS)
 import UIKit
 
 extension MpvSurfacePlugin {
@@ -76,3 +77,4 @@ final class BackgroundSuspension {
     return handles
   }
 }
+#endif
