@@ -22,6 +22,8 @@ final class MpvHostView: NSView {
   /// Called when the screen this view's window is on may have changed:
   /// with `true` when the view joins a window (report only a change), with
   /// `false` when the window moves to another screen (always report).
+  /// The plugin acts on it only for the host view whose window it reports
+  /// (`MpvSurfacePlugin.hostView`), so other host views stay quiet.
   var onScreenChange: ((_ onlyIfChanged: Bool) -> Void)?
 
   /// The observer of the current window's screen changes. Main only.

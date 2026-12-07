@@ -109,6 +109,9 @@ final class MpvSurfacePlugin: NSObject, FlutterPlatformViewFactory, FlutterStrea
     weak var focusFallback: NSView?
     /// Finds Flutter's view when `focusFallback` is unset.
     var resolveFocusFallback: (() -> NSView?)?
+    /// Reads the screen info of the window it is given (the host window).
+    /// Tests swap it to tell windows apart on a single-display machine.
+    var windowScreenInfo: (NSWindow?) -> DisplayInfo? = MpvSurfacePlugin.screenInfo(of:)
   #endif
 
   /// Reads the display info; nil falls back to `currentScreenInfo()`.
@@ -172,6 +175,7 @@ final class MpvSurfacePlugin: NSObject, FlutterPlatformViewFactory, FlutterStrea
       self.displayInfoOverride = displayInfo
       self.scheduleTimer = scheduleTimer
       super.init()
+      observeScreens()
     }
   #endif
 

@@ -16,8 +16,10 @@ import FlutterMacOS
 ///
 /// The plugin knows no window at registration: the generated registrant
 /// may run before Flutter's view is in one. The window whose screen is
-/// reported is a host view's (`hostWindow`), and each host view watches
-/// its own window's screen changes while it is in one.
+/// reported is the host view's (`hostWindow`); with no host view in a
+/// window yet, it is Flutter's view's window. The host view watches its own
+/// window's screen changes; until there is one, the plugin watches
+/// Flutter's.
 extension MpvSurfacePlugin {
   /// Registers the view factory and both channels, and returns the plugin.
   /// `MediaKitHdrPlugin.register(with:)` publishes it, which keeps it alive.
@@ -26,15 +28,17 @@ extension MpvSurfacePlugin {
     plugin.resolveFocusFallback = { [weak registrar] in registrar?.view }
     registrar.register(plugin, withId: viewType)
     connectChannels(plugin, messenger: registrar.messenger)
-    plugin.observeScreenParameters()
     return plugin
   }
 
   func create(withViewIdentifier viewId: Int64, arguments args: Any?) -> NSView {
     let view = MpvHostView(frame: .zero)
     view.focusFallback = focusFallback ?? resolveFocusFallback?()
-    view.onScreenChange = { [weak self] onlyIfChanged in
-      self?.reportDisplay(onlyIfChanged: onlyIfChanged)
+    // Only the host view whose window is reported speaks for it, so a
+    // second host view (or one in another window) adds no event.
+    view.onScreenChange = { [weak self, weak view] onlyIfChanged in
+      guard let self, let view, view === self.hostView else { return }
+      self.reportDisplay(onlyIfChanged: onlyIfChanged)
     }
     adopt(view, viewId: viewId)
     return view
@@ -46,27 +50,55 @@ extension MpvSurfacePlugin {
 
   // MARK: Display
 
-  /// Screens added, removed or rearranged. A host window moving to
-  /// another screen is the host view's to report (`onScreenChange`).
-  private func observeScreenParameters() {
+  /// Screens added, removed or rearranged, and, while no host view is in a
+  /// window, Flutter's window moving to another screen. A host window moving
+  /// is the host view's to report (`onScreenChange`).
+  /// Called once, from `init`.
+  func observeScreens() {
+    let center = NotificationCenter.default
     observers.append(
-      NotificationCenter.default.addObserver(
+      center.addObserver(
         forName: NSApplication.didChangeScreenParametersNotification, object: nil,
         queue: .main
       ) { [weak self] _ in self?.reportDisplay() })
+    observers.append(
+      center.addObserver(
+        forName: NSWindow.didChangeScreenNotification, object: nil, queue: .main
+      ) { [weak self] note in
+        guard let self, self.hostView == nil, let window = note.object as? NSWindow,
+          window === self.flutterWindow
+        else { return }
+        self.reportDisplay()
+      })
   }
 
-  /// The window the video is shown in: an attached host view's, else any
-  /// host view's. Main only.
-  var hostWindow: NSWindow? {
-    if let window = attachedViews.compactMap({ $0.window }).first { return window }
+  /// The host view whose window is reported: an attached one in a window,
+  /// else any in a window. Main only.
+  var hostView: MpvHostView? {
+    if let view = attachedViews.first(where: { $0.window != nil }) { return view }
     let all = (views.objectEnumerator()?.allObjects ?? []).compactMap { $0 as? MpvHostView }
-    return all.compactMap({ $0.window }).first
+    return all.first { $0.window != nil }
+  }
+
+  /// Flutter's view's window, once it is in one. Main only.
+  var flutterWindow: NSWindow? {
+    (focusFallback ?? resolveFocusFallback?())?.window
+  }
+
+  /// The window the video is shown in: the host view's, else Flutter's.
+  /// Main only.
+  var hostWindow: NSWindow? {
+    hostView?.window ?? flutterWindow
   }
 
   /// The host window's screen, else the main screen.
   func currentScreenInfo() -> DisplayInfo? {
-    guard let screen = hostWindow?.screen ?? NSScreen.main else { return nil }
+    windowScreenInfo(hostWindow)
+  }
+
+  /// What `window`'s screen (else the main screen) offers.
+  static func screenInfo(of window: NSWindow?) -> DisplayInfo? {
+    guard let screen = window?.screen ?? NSScreen.main else { return nil }
     return DisplayInfo(
       edrHeadroom: Double(screen.maximumExtendedDynamicRangeColorComponentValue),
       potentialHeadroom: Double(screen.maximumPotentialExtendedDynamicRangeColorComponentValue),

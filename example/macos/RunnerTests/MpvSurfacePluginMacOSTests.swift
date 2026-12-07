@@ -179,38 +179,123 @@ final class MpvSurfacePluginMacOSTests: MpvSurfaceTestCase {
 
   // MARK: display
 
-  func testDisplayEventsUseHostViewWindow() throws {
+  /// A plugin whose display info names the window it was read from, so the
+  /// tests tell windows apart on a runner with one display.
+  private func makeWindowNamingPlugin(
+    _ names: [(NSWindow, String)]
+  ) -> (plugin: MpvSurfacePlugin, events: () -> [[String: Any]]) {
     let plugin = makePlugin(api: FakeMpvApi())
+    plugin.windowScreenInfo = { window in
+      let name = names.first { $0.0 === window }?.1 ?? "no window"
+      return MpvSurfacePlugin.DisplayInfo(
+        edrHeadroom: 1, potentialHeadroom: 1, screenName: name)
+    }
     var events: [[String: Any]] = []
     _ = plugin.onListen(withArguments: nil) { event in
       if let event = event as? [String: Any] { events.append(event) }
     }
-    let view = makeView(plugin)
-    let window = makeWindow(holding: view)
-    defer { window.close() }
-    let screen = try XCTUnwrap(
-      window.screen ?? NSScreen.main, "no screen to report on this runner")
-    XCTAssertTrue(plugin.hostWindow === window)
+    return (plugin, { events })
+  }
 
-    let before = events.count
+  private func postScreenChange(_ window: NSWindow) {
     NotificationCenter.default.post(name: NSWindow.didChangeScreenNotification, object: window)
+  }
 
-    XCTAssertEqual(events.count, before + 1, "the host window's screen change was not reported")
-    XCTAssertEqual(events.last?["screenName"] as? String, screen.localizedName)
-    XCTAssertEqual(
-      events.last?["potentialHeadroom"] as? Double,
-      Double(screen.maximumPotentialExtendedDynamicRangeColorComponentValue))
+  func testDisplayEventsUseHostViewWindow() {
+    let hostWindow = makeWindow()
+    let otherWindow = makeWindow()
+    defer {
+      hostWindow.close()
+      otherWindow.close()
+    }
+    let (plugin, events) = makeWindowNamingPlugin([(hostWindow, "host"), (otherWindow, "other")])
+    XCTAssertEqual(events().last?["screenName"] as? String, "no window")
+
+    let view = makeView(plugin)
+    hostWindow.contentView?.addSubview(view)
+    XCTAssertTrue(plugin.hostView === view)
+    XCTAssertTrue(plugin.hostWindow === hostWindow)
+    // Joining the window reports it, as it differs from the last report.
+    XCTAssertEqual(events().last?["screenName"] as? String, "host")
+
+    let before = events().count
+    postScreenChange(hostWindow)
+    XCTAssertEqual(events().count, before + 1, "the host window's screen change was not reported")
+    XCTAssertEqual(events().last?["screenName"] as? String, "host")
 
     // Another window's screen is not the video's.
-    let other = makeWindow()
-    defer { other.close() }
-    NotificationCenter.default.post(name: NSWindow.didChangeScreenNotification, object: other)
-    XCTAssertEqual(events.count, before + 1, "another window's screen change was reported")
+    postScreenChange(otherWindow)
+    XCTAssertEqual(events().count, before + 1, "another window's screen change was reported")
 
     // Out of the window, the view stops watching it.
     view.removeFromSuperview()
-    NotificationCenter.default.post(name: NSWindow.didChangeScreenNotification, object: window)
-    XCTAssertEqual(events.count, before + 1, "a window the view left was still watched")
+    XCTAssertNil(plugin.hostWindow)
+    postScreenChange(hostWindow)
+    XCTAssertEqual(events().count, before + 1, "a window the view left was still watched")
+    withExtendedLifetime(view) {}
+  }
+
+  func testOnlyTheReportedHostViewForwardsScreenChanges() {
+    let attachedWindow = makeWindow()
+    let idleWindow = makeWindow()
+    defer {
+      attachedWindow.close()
+      idleWindow.close()
+    }
+    let (plugin, events) = makeWindowNamingPlugin([
+      (attachedWindow, "attached"), (idleWindow, "idle"),
+    ])
+    let idle = makeView(plugin, id: 7)
+    let attached = makeView(plugin, id: 8)
+    let sibling = makeView(plugin, id: 9)
+    idleWindow.contentView?.addSubview(idle)
+    attachedWindow.contentView?.addSubview(attached)
+    attachedWindow.contentView?.addSubview(sibling)
+    XCTAssertNil(call(plugin, "attach", attachArgs(viewId: 8)))
+    XCTAssertTrue(plugin.hostView === attached)
+
+    let before = events().count
+    // An unattached view's window is not the reported one.
+    postScreenChange(idleWindow)
+    XCTAssertEqual(events().count, before, "an unattached view's window was reported")
+    // Two host views in the reported window send one event, not two.
+    postScreenChange(attachedWindow)
+    XCTAssertEqual(events().count, before + 1)
+    XCTAssertEqual(events().last?["screenName"] as? String, "attached")
+
+    call(plugin, "detach", ["handle": handle])
+    withExtendedLifetime([idle, attached, sibling]) {}
+  }
+
+  func testWithoutAHostViewTheFlutterWindowIsReportedAndWatched() {
+    let flutterWindow = makeWindow()
+    let hostWindow = makeWindow()
+    defer {
+      flutterWindow.close()
+      hostWindow.close()
+    }
+    let flutter = NSView()
+    flutterWindow.contentView?.addSubview(flutter)
+    let (plugin, events) = makeWindowNamingPlugin([
+      (flutterWindow, "flutter"), (hostWindow, "host"),
+    ])
+    plugin.resolveFocusFallback = { flutter }
+    XCTAssertTrue(plugin.hostWindow === flutterWindow)
+
+    let before = events().count
+    postScreenChange(flutterWindow)
+    XCTAssertEqual(events().count, before + 1, "Flutter's window was not watched")
+    XCTAssertEqual(events().last?["screenName"] as? String, "flutter")
+
+    // Once a host view is in a window, Flutter's window is no longer watched.
+    let view = makeView(plugin)
+    hostWindow.contentView?.addSubview(view)
+    XCTAssertTrue(plugin.hostWindow === hostWindow)
+    let afterJoin = events().count
+    postScreenChange(flutterWindow)
+    XCTAssertEqual(events().count, afterJoin, "Flutter's window was still watched")
+    postScreenChange(hostWindow)
+    XCTAssertEqual(events().last?["screenName"] as? String, "host")
     withExtendedLifetime(view) {}
   }
 }
