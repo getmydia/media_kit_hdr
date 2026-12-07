@@ -123,3 +123,7 @@ The wakelock is a process-wide count, `ScreenWakelockCounter.shared`, over `wake
 ## License
 
 MIT. The libs packages bundle libmpv builds under their own licenses; see each package's README.
+
+## Testing
+
+`package:media_kit_hdr/testing.dart` exports `HdrSurfacePlatform`, the seam behind `HdrVideoController`. Implement it with a fake and pass it as `HdrVideoController(player, platform: fake)` in widget tests that run without the native plugin. It is for tests only.
