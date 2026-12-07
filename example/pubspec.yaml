@@ -35,6 +35,13 @@ dependencies:
   material_ui: ^1.1.0
   # The workspace member under packages/: pub resolves it there.
   media_kit_hdr: ^0.1.0-dev
+  # The HDR libmpv builds. Each declares only its own platform, so the other
+  # two are inert. Never add media_kit_libs_video or a stock
+  # media_kit_libs_<platform>_video next to them: both ship libmpv, and the
+  # libs packages fail the build when they find one.
+  media_kit_hdr_libs_macos: ^0.1.0-dev
+  media_kit_hdr_libs_ios: ^0.1.0-dev
+  media_kit_hdr_libs_windows: ^0.1.0-dev
 
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.

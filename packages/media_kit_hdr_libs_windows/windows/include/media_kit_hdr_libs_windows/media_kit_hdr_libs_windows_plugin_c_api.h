@@ -1,5 +1,5 @@
-#ifndef FLUTTER_PLUGIN_MEDIA_KIT_LIBS_WINDOWS_VIDEO_PLUGIN_C_API_H_
-#define FLUTTER_PLUGIN_MEDIA_KIT_LIBS_WINDOWS_VIDEO_PLUGIN_C_API_H_
+#ifndef FLUTTER_PLUGIN_MEDIA_KIT_HDR_LIBS_WINDOWS_PLUGIN_C_API_H_
+#define FLUTTER_PLUGIN_MEDIA_KIT_HDR_LIBS_WINDOWS_PLUGIN_C_API_H_
 
 #include <flutter_plugin_registrar.h>
 
@@ -14,11 +14,11 @@ extern "C" {
 #endif
 
 FLUTTER_PLUGIN_EXPORT void
-MediaKitLibsWindowsVideoPluginCApiRegisterWithRegistrar(
+MediaKitHdrLibsWindowsPluginCApiRegisterWithRegistrar(
     FlutterDesktopPluginRegistrarRef registrar);
 
 #if defined(__cplusplus)
 }  // extern "C"
 #endif
 
-#endif  // FLUTTER_PLUGIN_MEDIA_KIT_LIBS_WINDOWS_VIDEO_PLUGIN_C_API_H_
+#endif  // FLUTTER_PLUGIN_MEDIA_KIT_HDR_LIBS_WINDOWS_PLUGIN_C_API_H_

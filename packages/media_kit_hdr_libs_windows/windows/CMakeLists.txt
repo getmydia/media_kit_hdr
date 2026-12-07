@@ -1,6 +1,8 @@
-# This file is a part of media_kit (https://github.com/media-kit/media-kit).
+# Derived from media_kit's media_kit_libs_windows_video
+# (https://github.com/media-kit/media-kit).
 #
 # Copyright © 2021 & onwards, Hitesh Kumar Saini <saini123hitesh@gmail.com>.
+# Copyright © 2026 media_kit_hdr authors.
 # All rights reserved.
 # Use of this source code is governed by MIT license that can be found in the LICENSE file.
 
@@ -9,14 +11,26 @@ cmake_minimum_required(VERSION 3.14)
 # This option is read by the other packages which are part of package:media_kit.
 option(MEDIA_KIT_LIBS_AVAILABLE "package:media_kit libraries are available." ON)
 
-set(PROJECT_NAME "media_kit_libs_windows_video")
+set(PROJECT_NAME "media_kit_hdr_libs_windows")
 project(${PROJECT_NAME} LANGUAGES CXX)
+
+# media_kit's stock libs package ships its own libmpv-2.dll (and ANGLE) into
+# the same build directory and bundle. Two copies cannot coexist, so refuse
+# the build. Flutter's generated_plugins.cmake adds plugin subdirectories
+# dependencies first and otherwise alphabetically, so this package configures
+# before media_kit_libs_windows_video and that package's target does not exist
+# yet. FLUTTER_PLUGIN_LIST, set before the loop, already names every plugin.
+if("media_kit_libs_windows_video" IN_LIST FLUTTER_PLUGIN_LIST)
+  message(FATAL_ERROR
+    "media_kit_hdr_libs_windows and media_kit_libs_windows_video both ship libmpv; "
+    "depend on only one (see the media_kit_hdr README).")
+endif()
 
 # Deal with MSVC incompatiblity
 add_compile_definitions(_DISABLE_CONSTEXPR_MUTEX_CONSTRUCTOR)
 
 # ------------------------------------------------------------------------------
-# Mydia: also checks SHA-256 when |sha256| is not empty. MD5 alone does not
+# Also checks SHA-256 when |sha256| is not empty. MD5 alone does not
 # stand up to a deliberately altered archive, and the libmpv pin is a GPLv3
 # binary the app ships. ANGLE keeps upstream's MD5 only.
 function(archive_matches archive md5 sha256 result_var)
@@ -81,7 +95,7 @@ function(check_directory_exists_and_not_empty dir result_var)
   endif()
 endfunction()
 
-# Mydia: libmpv from shinchiro/mpv-winbuild-cmake instead of media_kit's 2023
+# libmpv from shinchiro/mpv-winbuild-cmake instead of media_kit's 2023
 # build (mpv 0.36). mpv 0.42 with gpu-next and d3d11. Archive layout is the same
 # (include/mpv/*.h, libmpv-2.dll), so the extract steps below are unchanged.
 # See README.md in the package directory for how to bump.
@@ -157,12 +171,12 @@ if(NOT ANGLE_SRC_VALID)
 endif()
 
 # ------------------------------------------------------------------------------
-set(PLUGIN_NAME "media_kit_libs_windows_video_plugin")
+set(PLUGIN_NAME "media_kit_hdr_libs_windows_plugin")
 
 add_library(
   ${PLUGIN_NAME} SHARED
-  "include/media_kit_libs_windows_video/media_kit_libs_windows_video_plugin_c_api.h"
-  "media_kit_libs_windows_video_plugin_c_api.cpp"
+  "include/media_kit_hdr_libs_windows/media_kit_hdr_libs_windows_plugin_c_api.h"
+  "media_kit_hdr_libs_windows_plugin_c_api.cpp"
 )
 
 apply_standard_settings(${PLUGIN_NAME})
@@ -191,7 +205,7 @@ target_link_libraries(
 )
 
 set(
-  media_kit_libs_windows_video_bundled_libraries
+  media_kit_hdr_libs_windows_bundled_libraries
   "${LIBMPV_SRC}/libmpv-2.dll"
   "${ANGLE_SRC}/d3dcompiler_47.dll"
   "${ANGLE_SRC}/libEGL.dll"

@@ -3,6 +3,7 @@
 #
 
 list(APPEND FLUTTER_PLUGIN_LIST
+  media_kit_hdr_libs_windows
   media_kit_hdr
 )
 

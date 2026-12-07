@@ -1,10 +1,22 @@
-# media_kit_libs_ios_video (HDR build)
+# media_kit_hdr_libs_ios
 
-A local replacement for `media_kit_libs_ios_video` 1.0.4, wired in through
-`dependency_overrides` in `player/pubspec.yaml`. The pubspec keeps the upstream
-name so the override resolves; only the directory name differs. The podspec is
-named `media_kit_libs_ios_video.podspec` for the same reason (Flutter looks it
-up by plugin name).
+iOS libmpv for [media_kit_hdr](https://github.com/getmydia/media_kit_hdr):
+the `video-hdr` build of https://github.com/getmydia/libmpv-darwin-build. It
+takes the place of media_kit's `media_kit_libs_ios_video`. media_kit loads the library
+by its usual name (`Mpv.framework/Mpv`), so nothing else changes.
+
+## Do not combine with media_kit's libs package
+
+`media_kit_libs_ios_video` (directly, or through the `media_kit_libs_video` umbrella)
+vendors its own `Mpv.xcframework`, and two copies cannot coexist in one app.
+The podspec refuses to install when it finds that plugin among the app's
+plugins (it reads `.flutter-plugins-dependencies`, falling back to the
+`.symlinks/plugins/` directory), with:
+
+    media_kit_hdr_libs_ios and media_kit_libs_ios_video both ship libmpv; depend on only one (see the media_kit_hdr README).
+
+On the other platforms keep media_kit's own libs packages
+(`media_kit_libs_android_video`, `media_kit_libs_linux`).
 
 ## Where the frameworks come from
 
@@ -21,16 +33,23 @@ targets iOS 15.0+ (with EDR enabled at runtime on iOS 16.0+).
 
 ## Bumping the version
 
-1. Tag and release a new build in `getmydia/libmpv-darwin-build`.
+1. Tag and release a new build in https://github.com/getmydia/libmpv-darwin-build.
 2. In `ios/Makefile`, update both `MPV_XCFRAMEWORKS_VERSION` and
    `MPV_XCFRAMEWORKS_SHA256SUM`.
 3. Delete `ios/.cache` and `ios/Frameworks`, then `flutter clean` and rebuild.
 
+## License
+
+The package's own files are MIT (see `LICENSE`; the Makefile, podspec and
+`create_framework_symlinks.sh` derive from media_kit's MIT-licensed libs
+package). The frameworks it downloads (libmpv, FFmpeg and their dependencies)
+carry their own licenses, set by the libmpv-darwin-build release; an app that
+ships them must meet those terms.
+
 ## NOTICE
 
-The app ships these Apache-2.0 components inside the libmpv build; their license
-text is registered in the player's license page (`lib/main.dart`,
-`assets/licenses/apache-2.0.txt`):
+The libmpv build also contains these Apache-2.0 components; an app that ships
+it should show their license text (for example on its licenses page):
 
 - MoltenVK
 - shaderc
