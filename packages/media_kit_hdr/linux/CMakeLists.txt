@@ -69,6 +69,7 @@ add_custom_target(media_kit_hdr_color_management_protocol
 if(TARGET flutter AND COMMAND apply_standard_settings)
   add_library(${PLUGIN_NAME} SHARED
     "media_kit_hdr_plugin.cc"
+    "src/call_queue.h"
     "src/color_target.cc"
     "src/mpv_surface_plugin.cc"
     "src/mpv_wayland_surface.cc"
@@ -121,6 +122,12 @@ if(BUILD_TESTING)
     "${CMAKE_CURRENT_SOURCE_DIR}/src")
   target_compile_features(media_kit_hdr_color_target_test PRIVATE cxx_std_17)
   add_test(NAME color_target_test COMMAND media_kit_hdr_color_target_test)
+
+  add_executable(media_kit_hdr_call_queue_test "test/call_queue_test.cc")
+  target_include_directories(media_kit_hdr_call_queue_test PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/src")
+  target_compile_features(media_kit_hdr_call_queue_test PRIVATE cxx_std_17)
+  add_test(NAME call_queue_test COMMAND media_kit_hdr_call_queue_test)
 
   # Uses the generated header for the protocol's enum values, so it needs the
   # wayland-client headers, but links nothing from Wayland.

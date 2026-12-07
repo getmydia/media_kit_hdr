@@ -21,6 +21,7 @@
 #include <utility>
 #include <vector>
 
+#include "call_queue.h"
 #include "color_target.h"
 #include "mpv_renderer_param.h"
 #include "mpv_wayland_surface.h"
@@ -419,6 +420,7 @@ class MpvSurfacePlugin {
   static void OnViewSizeAllocate(GtkWidget*, GdkRectangle*, gpointer data);
   static void OnViewHierarchyChanged(GtkWidget*, GtkWidget*, gpointer data);
   static void OnRealize(GtkWidget*, gpointer data);
+  static void OnWatchedToplevelDestroy(GtkWidget*, gpointer data);
   static gboolean OnFlushPending(gpointer data);
   static gboolean OnPollTick(gpointer data);
 
@@ -453,6 +455,8 @@ class MpvSurfacePlugin {
   void TeardownAll();
   void Place(Attachment* a, const Rect& rect, double dpr);
   void PlaceAll();
+  void SetVideoShowing(bool showing);
+  void AnswerWindowGone(FlMethodCall* call);
 
   // The toplevel, once resolved: a realized GtkWindow holding view_.
   GtkWindow* window_ = nullptr;
@@ -474,7 +478,10 @@ class MpvSurfacePlugin {
   // The unrealized toplevel being watched, held through a weak pointer.
   GtkWidget* watched_toplevel_ = nullptr;
   gulong toplevel_realize_handler_ = 0;
+  gulong toplevel_destroy_handler_ = 0;
   guint flush_source_ = 0;
+  // Set once the FlView is being disposed: no more calls on it.
+  bool view_gone_ = false;
 
   bool display_tried_ = false;
   std::unique_ptr<WaylandDisplay> display_;
@@ -510,12 +517,10 @@ MpvSurfacePlugin::MpvSurfacePlugin(FlBinaryMessenger* messenger, FlView* view)
 // Runs from the FlView's weak-reference notification, when the view's own
 // signal handlers may already be gone: every disconnect checks first.
 MpvSurfacePlugin::~MpvSurfacePlugin() {
+  view_gone_ = true;
   // Calls still waiting for a realized toplevel will not get one.
   for (FlMethodCall* call : pending_) {
-    if (std::strcmp(fl_method_call_get_name(call), "attach") == 0)
-      RespondError(call, "window-gone", "attach: the window is gone");
-    else
-      RespondError(call, "no-window", "eligibility: the view is gone");
+    AnswerWindowGone(call);
     g_object_unref(call);
   }
   pending_.clear();
@@ -572,6 +577,7 @@ void MpvSurfacePlugin::WatchForWindow() {
   if (!GTK_IS_WINDOW(top) || top == watched_toplevel_) return;
   if (watched_toplevel_) {
     g_signal_handler_disconnect(watched_toplevel_, toplevel_realize_handler_);
+    g_signal_handler_disconnect(watched_toplevel_, toplevel_destroy_handler_);
     g_object_remove_weak_pointer(G_OBJECT(watched_toplevel_),
                                  reinterpret_cast<gpointer*>(&watched_toplevel_));
   }
@@ -580,6 +586,8 @@ void MpvSurfacePlugin::WatchForWindow() {
                             reinterpret_cast<gpointer*>(&watched_toplevel_));
   toplevel_realize_handler_ =
       g_signal_connect(watched_toplevel_, "realize", G_CALLBACK(OnRealize), this);
+  toplevel_destroy_handler_ = g_signal_connect(
+      watched_toplevel_, "destroy", G_CALLBACK(OnWatchedToplevelDestroy), this);
 }
 
 void MpvSurfacePlugin::StopWatching() {
@@ -592,11 +600,49 @@ void MpvSurfacePlugin::StopWatching() {
   view_realize_handler_ = 0;
   if (watched_toplevel_) {
     g_signal_handler_disconnect(watched_toplevel_, toplevel_realize_handler_);
+    g_signal_handler_disconnect(watched_toplevel_, toplevel_destroy_handler_);
     g_object_remove_weak_pointer(G_OBJECT(watched_toplevel_),
                                  reinterpret_cast<gpointer*>(&watched_toplevel_));
     watched_toplevel_ = nullptr;
   }
   toplevel_realize_handler_ = 0;
+  toplevel_destroy_handler_ = 0;
+}
+
+// The toplevel being waited on died before it realized: the queued calls
+// get the answers a destroyed window gives. A later toplevel (the view
+// re-parented) is watched afresh on the next call or hierarchy change.
+void MpvSurfacePlugin::OnWatchedToplevelDestroy(GtkWidget*, gpointer data) {
+  auto* self = static_cast<MpvSurfacePlugin*>(data);
+  g_signal_handler_disconnect(self->watched_toplevel_,
+                              self->toplevel_realize_handler_);
+  g_signal_handler_disconnect(self->watched_toplevel_,
+                              self->toplevel_destroy_handler_);
+  g_object_remove_weak_pointer(
+      G_OBJECT(self->watched_toplevel_),
+      reinterpret_cast<gpointer*>(&self->watched_toplevel_));
+  self->watched_toplevel_ = nullptr;
+  self->toplevel_realize_handler_ = 0;
+  self->toplevel_destroy_handler_ = 0;
+  if (self->flush_source_) {
+    g_source_remove(self->flush_source_);
+    self->flush_source_ = 0;
+  }
+  std::vector<FlMethodCall*> calls;
+  calls.swap(self->pending_);
+  for (FlMethodCall* call : calls) {
+    self->AnswerWindowGone(call);
+    g_object_unref(call);
+  }
+}
+
+// The answer a call gets once its window is gone: `window-gone` for attach
+// (which says nothing about this machine's surface), `no-window` otherwise.
+void MpvSurfacePlugin::AnswerWindowGone(FlMethodCall* call) {
+  const char* method = fl_method_call_get_name(call);
+  RespondError(call,
+               std::strcmp(method, "attach") == 0 ? "window-gone" : "no-window",
+               std::string(method) + ": the window is gone");
 }
 
 void MpvSurfacePlugin::OnViewHierarchyChanged(GtkWidget*, GtkWidget*,
@@ -674,18 +720,17 @@ void MpvSurfacePlugin::HandleMethodCall(FlMethodCall* call) {
   const bool needs_window = std::strcmp(method, "eligibility") == 0 ||
                             std::strcmp(method, "attach") == 0;
   // Before the toplevel is realized (an app that registers plugins early, or
-  // a call before the first frame): wait for it. Pending calls keep their
-  // order, and a later one waits behind them.
-  if (needs_window && !window_gone_) {
-    const bool resolved = ResolveWindow();
-    if (!resolved || !pending_.empty()) {
-      pending_.push_back(FL_METHOD_CALL(g_object_ref(call)));
-      if (resolved)
-        FlushPending();
-      else
-        WatchForWindow();
-      return;
-    }
+  // a call before the first frame), eligibility and attach wait for it, and
+  // every later call waits behind them, so a detach queued after a queued
+  // attach still tears it down (call_queue.h).
+  const bool resolved = needs_window && !window_gone_ && ResolveWindow();
+  if (ShouldQueue(needs_window, resolved, window_gone_, pending_.empty())) {
+    pending_.push_back(FL_METHOD_CALL(g_object_ref(call)));
+    if (window_)
+      FlushPending();
+    else
+      WatchForWindow();
+    return;
   }
   if (std::strcmp(method, "eligibility") == 0) {
     HandleEligibility(call);
@@ -895,9 +940,7 @@ void MpvSurfacePlugin::HandleAttach(FlMethodCall* call, int64_t handle,
     return;
   }
 
-  if (live_surfaces_++ == 0)
-    gtk_style_context_add_class(
-        gtk_widget_get_style_context(GTK_WIDGET(window_)), kVideoStyleClass);
+  if (live_surfaces_++ == 0) SetVideoShowing(true);
   Attachment* raw = a.get();
   attachments_[handle] = std::move(a);
   Retrack();
@@ -1110,12 +1153,28 @@ void MpvSurfacePlugin::Destroy(std::unique_ptr<Attachment> a) {
   if (!a) return;
   a->surface.reset();  // the teardown, in the Global Constraints order
   a.reset();
-  if (--live_surfaces_ == 0 && !window_gone_)
-    gtk_style_context_remove_class(
-        gtk_widget_get_style_context(GTK_WIDGET(window_)), kVideoStyleClass);
+  if (--live_surfaces_ == 0 && !window_gone_) SetVideoShowing(false);
   // The parent commit: GTK's next frame drops the subsurface and, with the
   // class gone, paints the black frame again.
   if (!window_gone_) gtk_widget_queue_draw(GTK_WIDGET(window_));
+}
+
+// The toplevel and the FlView both go transparent while a surface is alive,
+// or the video below them would not show: the toplevel through the style
+// class, the view through its background colour, which Flutter's template
+// paints opaque black. FlView has no getter for that colour, so it comes
+// back as the template's black, not whatever the app had set.
+void MpvSurfacePlugin::SetVideoShowing(bool showing) {
+  GtkStyleContext* style = gtk_widget_get_style_context(GTK_WIDGET(window_));
+  if (showing)
+    gtk_style_context_add_class(style, kVideoStyleClass);
+  else
+    gtk_style_context_remove_class(style, kVideoStyleClass);
+  if (view_gone_) return;
+  const GdkRGBA background = {0, 0, 0, showing ? 0.0 : 1.0};
+  fl_view_set_background_color(FL_VIEW(view_), &background);
+  g_debug("[media_kit_hdr] video %s: view background alpha %.0f",
+          showing ? "showing" : "gone", background.alpha);
 }
 
 // WaylandDisplay follows one surface; the newest attachment's stands for the

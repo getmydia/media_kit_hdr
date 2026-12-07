@@ -47,14 +47,19 @@
 // realized, but the plugin does not rely on it. The toplevel GtkWindow (from
 // gtk_widget_get_toplevel), its wl_surface, the display probe and the CSS
 // are resolved on the first `eligibility` or `attach`; until the toplevel is
-// realized those calls wait for its `realize`. Every live attachment is torn
-// down on the toplevel's `destroy`.
+// realized those calls wait for its `realize`, and every call after them
+// waits behind them, in order. If that toplevel is destroyed first, the
+// waiting calls answer `window-gone` (attach) or `no-window`. Every live
+// attachment is torn down on the toplevel's `destroy`.
 //
 // While any surface is alive, the toplevel carries the `media-kit-hdr-video`
 // style class, which the plugin's own GtkCssProvider (above
-// GTK_STYLE_PROVIDER_PRIORITY_APPLICATION) makes transparent: the subsurface
-// sits below the toplevel's wl_surface, so an opaque window background would
-// hide it. The app still has to give the FlView a transparent background.
+// GTK_STYLE_PROVIDER_PRIORITY_APPLICATION) makes transparent, and the FlView's
+// background colour is set to transparent: the subsurface sits below the
+// toplevel's wl_surface, so an opaque window or view background would hide
+// it. When the last surface goes, the view's background returns to opaque
+// black, the Flutter template's colour: FlView has no getter, so an app's
+// own background colour cannot be restored.
 #ifndef MEDIA_KIT_HDR_MPV_SURFACE_PLUGIN_H_
 #define MEDIA_KIT_HDR_MPV_SURFACE_PLUGIN_H_
 
