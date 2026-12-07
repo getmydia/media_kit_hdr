@@ -1,9 +1,9 @@
 // libmpv's render API renderer selection, shared by the surface's render
 // context and the plugin's gpu-next probe.
-#ifndef MYDIA_MPV_SURFACE_MPV_RENDERER_PARAM_H_
-#define MYDIA_MPV_SURFACE_MPV_RENDERER_PARAM_H_
+#ifndef MEDIA_KIT_HDR_MPV_RENDERER_PARAM_H_
+#define MEDIA_KIT_HDR_MPV_RENDERER_PARAM_H_
 
-namespace mydia {
+namespace media_kit_hdr {
 
 // MPV_RENDER_PARAM_RENDERER, by number: the named constant only exists in
 // headers from mpv #18845 (client API 2.7) on, and the release builds compile
@@ -17,6 +17,6 @@ inline constexpr char kRendererGpuNext[] = "gpu-next";
 // version tells them apart (0.41 reports 2.5 and creates the context fine).
 inline constexpr unsigned long kRendererApiVersion = (2UL << 16) | 7UL;
 
-}  // namespace mydia
+}  // namespace media_kit_hdr
 
-#endif  // MYDIA_MPV_SURFACE_MPV_RENDERER_PARAM_H_
+#endif  // MEDIA_KIT_HDR_MPV_RENDERER_PARAM_H_

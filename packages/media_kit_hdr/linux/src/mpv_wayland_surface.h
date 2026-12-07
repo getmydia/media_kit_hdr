@@ -9,8 +9,8 @@
 // and nothing of WaylandDisplay; its only Wayland calls are on this object's
 // own wl_surface and wl_egl_window. mpv's update callback runs on an mpv
 // thread and only wakes the render thread.
-#ifndef MYDIA_MPV_SURFACE_MPV_WAYLAND_SURFACE_H_
-#define MYDIA_MPV_SURFACE_MPV_WAYLAND_SURFACE_H_
+#ifndef MEDIA_KIT_HDR_MPV_WAYLAND_SURFACE_H_
+#define MEDIA_KIT_HDR_MPV_WAYLAND_SURFACE_H_
 
 #include <functional>
 #include <memory>
@@ -21,7 +21,7 @@
 struct mpv_handle;
 struct wl_surface;
 
-namespace mydia {
+namespace media_kit_hdr {
 
 class WaylandDisplay;
 
@@ -90,6 +90,6 @@ class MpvWaylandSurface {
   std::unique_ptr<Impl> impl_;
 };
 
-}  // namespace mydia
+}  // namespace media_kit_hdr
 
-#endif  // MYDIA_MPV_SURFACE_MPV_WAYLAND_SURFACE_H_
+#endif  // MEDIA_KIT_HDR_MPV_WAYLAND_SURFACE_H_

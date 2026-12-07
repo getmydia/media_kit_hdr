@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace mydia {
+namespace media_kit_hdr {
 
 namespace {
 
@@ -82,4 +82,4 @@ ColorTarget ColorTargetFor(bool hint_on, const OutputDescription& output) {
 
 ColorTarget ResetTarget() { return Untagged(); }
 
-}  // namespace mydia
+}  // namespace media_kit_hdr

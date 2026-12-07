@@ -1,7 +1,7 @@
 // Plain-assert unit test for output_description. Needs the generated
 // color-management-v1-client.h (for the protocol's enum values) and the
 // wayland-client headers, but links nothing from Wayland. Built and run by
-// ctest from player/linux/runner/CMakeLists.txt with -DBUILD_TESTING=ON.
+// ctest from linux/CMakeLists.txt with -DBUILD_TESTING=ON.
 #undef NDEBUG
 #include <cassert>
 #include <cmath>
@@ -11,7 +11,7 @@
 #include "color_target.h"
 #include "output_description.h"
 
-using namespace mydia;
+using namespace media_kit_hdr;
 
 static bool Near(double a, double b) { return std::fabs(a - b) < 1e-9; }
 

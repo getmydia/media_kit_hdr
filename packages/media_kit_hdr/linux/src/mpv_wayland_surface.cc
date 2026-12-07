@@ -22,7 +22,7 @@
 #include "mpv_renderer_param.h"
 #include "wayland_display.h"
 
-namespace mydia {
+namespace media_kit_hdr {
 
 namespace {
 
@@ -211,7 +211,7 @@ void MpvWaylandSurface::Impl::OnTagReady(wp_image_description_v1* d) {
 
 void MpvWaylandSurface::Impl::OnTagFailed(wp_image_description_v1* d,
                                           const char* message) {
-  g_warning("mpv_surface: surface image description failed: %s", message);
+  g_warning("[media_kit_hdr] surface image description failed: %s", message);
   if (d == pending_tag) pending_tag = nullptr;
   wp_image_description_v1_destroy(d);
 }
@@ -284,7 +284,7 @@ std::string MpvWaylandSurface::Impl::StartRendering() {
 
 std::string MpvWaylandSurface::Impl::PresentBlack() {
   // Until mpv delivers its first video frame the subsurface would have no
-  // buffer, and the toplevel is transparent over it (the mydia-video style):
+  // buffer, and the toplevel is transparent over it (the media-kit-hdr-video style):
   // the desktop shows through the player while the file opens. One opaque
   // black frame closes that, and its commit maps the surface, so
   // wl_surface.enter arrives before the first video frame too. It is not a
@@ -371,7 +371,7 @@ void MpvWaylandSurface::Impl::RenderLoop() {
 }
 
 void MpvWaylandSurface::Impl::PostLoss(const std::string& why) {
-  g_warning("mpv_surface: %s; detaching the surface", why.c_str());
+  g_warning("[media_kit_hdr] %s; detaching the surface", why.c_str());
   lost = true;
   g_idle_add(DeliverLoss, new std::shared_ptr<LossNotice>(loss));
 }
@@ -433,7 +433,7 @@ std::unique_ptr<MpvWaylandSurface> MpvWaylandSurface::Create(
   d.subsurface = wl_subcompositor_get_subsurface(display->subcompositor(),
                                                  d.surface, d.parent);
   // Below the toplevel: Flutter is a sibling subsurface above it, and the
-  // toplevel goes transparent (the mydia-video style) where the video shows.
+  // toplevel goes transparent (the media-kit-hdr-video style) where the video shows.
   wl_subsurface_place_below(d.subsurface, d.parent);
   wl_subsurface_set_position(d.subsurface, g.x, g.y);
   // Frames commit on mpv's clock, not with the toplevel.
@@ -458,7 +458,7 @@ std::unique_ptr<MpvWaylandSurface> MpvWaylandSurface::Create(
       [raw, p = std::move(started)]() mutable { raw->RenderMain(std::move(p)); });
   std::string error = result.get();
   if (!error.empty()) {
-    g_warning("mpv_surface: render thread: %s", error.c_str());
+    g_warning("[media_kit_hdr] render thread: %s", error.c_str());
     *failed_step = error;
     return nullptr;  // ~Impl joins the thread and tears down the rest
   }
@@ -520,4 +520,4 @@ wl_surface* MpvWaylandSurface::surface() const { return impl_->surface; }
 
 int MpvWaylandSurface::frames_presented() const { return impl_->frames; }
 
-}  // namespace mydia
+}  // namespace media_kit_hdr

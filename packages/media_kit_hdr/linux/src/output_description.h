@@ -3,14 +3,14 @@
 // ImageDescriptionInfo as they arrive and parses on `done`; the parse is kept
 // apart so it is unit tested without a compositor
 // (see test/output_description_test.cc).
-#ifndef MYDIA_MPV_SURFACE_OUTPUT_DESCRIPTION_H_
-#define MYDIA_MPV_SURFACE_OUTPUT_DESCRIPTION_H_
+#ifndef MEDIA_KIT_HDR_OUTPUT_DESCRIPTION_H_
+#define MEDIA_KIT_HDR_OUTPUT_DESCRIPTION_H_
 
 #include <cstdint>
 
 #include "color_target.h"
 
-namespace mydia {
+namespace media_kit_hdr {
 
 // Arguments as the protocol sends them. A field left at 0 means its event was
 // not sent: 0 is not a value of either named enum, and a parametric
@@ -32,6 +32,6 @@ struct ImageDescriptionInfo {
 // min_lum is converted to cd/m2.
 OutputDescription ParseImageDescriptionInfo(const ImageDescriptionInfo& info);
 
-}  // namespace mydia
+}  // namespace media_kit_hdr
 
-#endif  // MYDIA_MPV_SURFACE_OUTPUT_DESCRIPTION_H_
+#endif  // MEDIA_KIT_HDR_OUTPUT_DESCRIPTION_H_

@@ -26,14 +26,30 @@
 #include "mpv_wayland_surface.h"
 #include "wayland_display.h"
 
-namespace mydia {
+namespace media_kit_hdr {
 
 namespace {
 
-constexpr char kMethodChannel[] = "mydia/mpv-surface";
-constexpr char kDisplayChannel[] = "mydia/mpv-surface/display";
-constexpr char kVideoStyleClass[] = "mydia-video";
+constexpr char kMethodChannel[] = "media_kit_hdr/surface";
+constexpr char kDisplayChannel[] = "media_kit_hdr/surface/events";
+constexpr char kVideoStyleClass[] = "media-kit-hdr-video";
 constexpr char kHintOption[] = "target-colorspace-hint";
+
+// On the toplevel while a surface is alive: the subsurface sits below the
+// toplevel's own wl_surface, so an opaque window background would hide it. A
+// transparent background also makes GTK drop the opaque region it otherwise
+// sets. GTK3 resolves a property from the highest-priority provider that sets
+// it, whatever the selector specificity in lower ones, so one above
+// APPLICATION wins over an app's own window CSS.
+constexpr char kVideoCss[] =
+    "window.media-kit-hdr-video { background-color: transparent; }\n";
+constexpr guint kVideoCssPriority = GTK_STYLE_PROVIDER_PRIORITY_APPLICATION + 1;
+
+#ifndef NDEBUG
+// Debug builds only: fails every attach before anything is created, to drive
+// an app's texture fallback by hand. Any value but empty or "0".
+constexpr char kForceAttachFailEnv[] = "MEDIA_KIT_HDR_FORCE_ATTACH_FAIL";
+#endif
 
 // As on macOS: awaitVideoOutput polls for 2 s. detach waits for the output
 // to go for 2 s, which keeps its reply inside 3 s with the teardown.
@@ -128,7 +144,7 @@ bool OptionsArg(FlValue* args, Options* out) {
 void Respond(FlMethodCall* call, FlMethodResponse* response) {
   g_autoptr(GError) error = nullptr;
   if (!fl_method_call_respond(call, response, &error))
-    g_warning("mpv_surface: reply to %s failed: %s",
+    g_warning("[media_kit_hdr] reply to %s failed: %s",
               fl_method_call_get_name(call), error->message);
 }
 
@@ -150,7 +166,7 @@ void RespondError(FlMethodCall* call, const char* code,
 bool SetMpv(mpv_handle* mpv, const char* name, const char* value) {
   int r = mpv_set_property_string(mpv, name, value);
   if (r < 0)
-    g_warning("mpv_surface: set %s=%s failed: %s", name, value,
+    g_warning("[media_kit_hdr] set %s=%s failed: %s", name, value,
               mpv_error_string(r));
   return r >= 0;
 }
@@ -229,7 +245,7 @@ EGLDisplay ProbeEglDisplay(wl_display* wayland) {
 bool ProbeGpuNextOnThisThread(wl_display* wayland) {
   EGLDisplay egl = ProbeEglDisplay(wayland);
   if (egl == EGL_NO_DISPLAY || !eglInitialize(egl, nullptr, nullptr)) {
-    g_message("mpv_surface: gpu-next probe: no EGL display");
+    g_message("[media_kit_hdr] gpu-next probe: no EGL display");
     return false;
   }
   if (!eglBindAPI(EGL_OPENGL_API)) return false;
@@ -238,7 +254,7 @@ bool ProbeGpuNextOnThisThread(wl_display* wayland) {
   EGLConfig config = nullptr;
   EGLint count = 0;
   if (!eglChooseConfig(egl, config_attribs, &config, 1, &count) || count < 1) {
-    g_message("mpv_surface: gpu-next probe: no OpenGL EGL config");
+    g_message("[media_kit_hdr] gpu-next probe: no OpenGL EGL config");
     return false;
   }
   EGLContext context = eglCreateContext(egl, config, EGL_NO_CONTEXT, nullptr);
@@ -279,7 +295,7 @@ bool ProbeGpuNextOnThisThread(wl_display* wayland) {
         if (ok)
           mpv_render_context_free(render);
         else
-          g_message("mpv_surface: libmpv refused the gpu-next renderer: %s",
+          g_message("[media_kit_hdr] libmpv refused the gpu-next renderer: %s",
                     mpv_error_string(r));
       }
       mpv_terminate_destroy(mpv);
@@ -295,7 +311,7 @@ bool ProbeGpuNextOnThisThread(wl_display* wayland) {
 bool ProbeGpuNextRenderer(wl_display* wayland) {
   const unsigned long api = mpv_client_api_version();
   if (api < kRendererApiVersion) {
-    g_message("mpv_surface: libmpv client API %lu.%lu predates the renderer "
+    g_message("[media_kit_hdr] libmpv client API %lu.%lu predates the renderer "
               "parameter: no gpu-next render API",
               api >> 16, api & 0xffff);
     return false;
@@ -355,7 +371,7 @@ bool SameTarget(const ColorTarget& a, const ColorTarget& b) {
 
 class MpvSurfacePlugin {
  public:
-  MpvSurfacePlugin(GtkWindow* window, FlView* view);
+  MpvSurfacePlugin(FlBinaryMessenger* messenger, FlView* view);
   ~MpvSurfacePlugin();
 
  private:
@@ -401,8 +417,15 @@ class MpvSurfacePlugin {
                                          gpointer data);
   static void OnWindowDestroy(GtkWidget*, gpointer data);
   static void OnViewSizeAllocate(GtkWidget*, GdkRectangle*, gpointer data);
+  static void OnViewHierarchyChanged(GtkWidget*, GtkWidget*, gpointer data);
+  static void OnRealize(GtkWidget*, gpointer data);
+  static gboolean OnFlushPending(gpointer data);
   static gboolean OnPollTick(gpointer data);
 
+  bool ResolveWindow();
+  void WatchForWindow();
+  void StopWatching();
+  void FlushPending();
   void HandleMethodCall(FlMethodCall* call);
   void HandleEligibility(FlMethodCall* call);
   void HandleAttach(FlMethodCall* call, int64_t handle, FlValue* args);
@@ -431,7 +454,8 @@ class MpvSurfacePlugin {
   void Place(Attachment* a, const Rect& rect, double dpr);
   void PlaceAll();
 
-  GtkWindow* window_;
+  // The toplevel, once resolved: a realized GtkWindow holding view_.
+  GtkWindow* window_ = nullptr;
   GtkWidget* view_;
   FlMethodChannel* methods_ = nullptr;
   FlEventChannel* display_channel_ = nullptr;
@@ -439,6 +463,18 @@ class MpvSurfacePlugin {
   gulong destroy_handler_ = 0;
   gulong allocate_handler_ = 0;
   bool window_gone_ = false;
+  GtkCssProvider* css_ = nullptr;
+  GdkScreen* css_screen_ = nullptr;
+
+  // `eligibility` and `attach` calls (owned references) that arrived before
+  // the toplevel was realized, answered in order once it is.
+  std::vector<FlMethodCall*> pending_;
+  gulong hierarchy_handler_ = 0;
+  gulong view_realize_handler_ = 0;
+  // The unrealized toplevel being watched, held through a weak pointer.
+  GtkWidget* watched_toplevel_ = nullptr;
+  gulong toplevel_realize_handler_ = 0;
+  guint flush_source_ = 0;
 
   bool display_tried_ = false;
   std::unique_ptr<WaylandDisplay> display_;
@@ -456,10 +492,8 @@ class MpvSurfacePlugin {
   std::string output_name_;
 };
 
-MpvSurfacePlugin::MpvSurfacePlugin(GtkWindow* window, FlView* view)
-    : window_(window), view_(GTK_WIDGET(view)) {
-  FlBinaryMessenger* messenger =
-      fl_engine_get_binary_messenger(fl_view_get_engine(view));
+MpvSurfacePlugin::MpvSurfacePlugin(FlBinaryMessenger* messenger, FlView* view)
+    : view_(GTK_WIDGET(view)) {
   g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
   methods_ =
       fl_method_channel_new(messenger, kMethodChannel, FL_METHOD_CODEC(codec));
@@ -469,18 +503,34 @@ MpvSurfacePlugin::MpvSurfacePlugin(GtkWindow* window, FlView* view)
       fl_event_channel_new(messenger, kDisplayChannel, FL_METHOD_CODEC(codec));
   fl_event_channel_set_stream_handlers(display_channel_, OnListen, OnCancel,
                                        this, nullptr);
-  destroy_handler_ = g_signal_connect(window, "destroy",
-                                      G_CALLBACK(OnWindowDestroy), this);
   allocate_handler_ = g_signal_connect(view_, "size-allocate",
                                        G_CALLBACK(OnViewSizeAllocate), this);
 }
 
+// Runs from the FlView's weak-reference notification, when the view's own
+// signal handlers may already be gone: every disconnect checks first.
 MpvSurfacePlugin::~MpvSurfacePlugin() {
+  // Calls still waiting for a realized toplevel will not get one.
+  for (FlMethodCall* call : pending_) {
+    if (std::strcmp(fl_method_call_get_name(call), "attach") == 0)
+      RespondError(call, "window-gone", "attach: the window is gone");
+    else
+      RespondError(call, "no-window", "eligibility: the view is gone");
+    g_object_unref(call);
+  }
+  pending_.clear();
+  StopWatching();
+  if (flush_source_) g_source_remove(flush_source_);
   TeardownAll();
-  if (!window_gone_ && destroy_handler_)
+  if (window_ && !window_gone_ && destroy_handler_)
     g_signal_handler_disconnect(window_, destroy_handler_);
-  if (!window_gone_ && allocate_handler_)
+  if (allocate_handler_ && g_signal_handler_is_connected(view_, allocate_handler_))
     g_signal_handler_disconnect(view_, allocate_handler_);
+  if (css_) {
+    gtk_style_context_remove_provider_for_screen(css_screen_,
+                                                 GTK_STYLE_PROVIDER(css_));
+    g_clear_object(&css_);
+  }
   fl_method_channel_set_method_call_handler(methods_, nullptr, nullptr,
                                             nullptr);
   fl_event_channel_set_stream_handlers(display_channel_, nullptr, nullptr,
@@ -488,6 +538,99 @@ MpvSurfacePlugin::~MpvSurfacePlugin() {
   g_clear_object(&methods_);
   g_clear_object(&display_channel_);
   display_.reset();
+}
+
+// ---- the window ---------------------------------------------------------
+
+// The toplevel GtkWindow holding the view, once it is realized: then it has
+// its wl_surface, the subsurfaces' parent. The CSS goes on its screen.
+bool MpvSurfacePlugin::ResolveWindow() {
+  if (window_) return true;
+  GtkWidget* top = gtk_widget_get_toplevel(view_);
+  if (!GTK_IS_WINDOW(top) || !gtk_widget_get_realized(top)) return false;
+  window_ = GTK_WINDOW(top);
+  destroy_handler_ = g_signal_connect(window_, "destroy",
+                                      G_CALLBACK(OnWindowDestroy), this);
+  css_ = gtk_css_provider_new();
+  gtk_css_provider_load_from_data(css_, kVideoCss, -1, nullptr);
+  css_screen_ = gtk_widget_get_screen(top);
+  gtk_style_context_add_provider_for_screen(
+      css_screen_, GTK_STYLE_PROVIDER(css_), kVideoCssPriority);
+  StopWatching();
+  return true;
+}
+
+// Waits for the view to land in a toplevel and for that toplevel to realize.
+void MpvSurfacePlugin::WatchForWindow() {
+  if (!hierarchy_handler_)
+    hierarchy_handler_ = g_signal_connect(
+        view_, "hierarchy-changed", G_CALLBACK(OnViewHierarchyChanged), this);
+  if (!view_realize_handler_)
+    view_realize_handler_ =
+        g_signal_connect(view_, "realize", G_CALLBACK(OnRealize), this);
+  GtkWidget* top = gtk_widget_get_toplevel(view_);
+  if (!GTK_IS_WINDOW(top) || top == watched_toplevel_) return;
+  if (watched_toplevel_) {
+    g_signal_handler_disconnect(watched_toplevel_, toplevel_realize_handler_);
+    g_object_remove_weak_pointer(G_OBJECT(watched_toplevel_),
+                                 reinterpret_cast<gpointer*>(&watched_toplevel_));
+  }
+  watched_toplevel_ = top;
+  g_object_add_weak_pointer(G_OBJECT(watched_toplevel_),
+                            reinterpret_cast<gpointer*>(&watched_toplevel_));
+  toplevel_realize_handler_ =
+      g_signal_connect(watched_toplevel_, "realize", G_CALLBACK(OnRealize), this);
+}
+
+void MpvSurfacePlugin::StopWatching() {
+  if (hierarchy_handler_ && g_signal_handler_is_connected(view_, hierarchy_handler_))
+    g_signal_handler_disconnect(view_, hierarchy_handler_);
+  hierarchy_handler_ = 0;
+  if (view_realize_handler_ &&
+      g_signal_handler_is_connected(view_, view_realize_handler_))
+    g_signal_handler_disconnect(view_, view_realize_handler_);
+  view_realize_handler_ = 0;
+  if (watched_toplevel_) {
+    g_signal_handler_disconnect(watched_toplevel_, toplevel_realize_handler_);
+    g_object_remove_weak_pointer(G_OBJECT(watched_toplevel_),
+                                 reinterpret_cast<gpointer*>(&watched_toplevel_));
+    watched_toplevel_ = nullptr;
+  }
+  toplevel_realize_handler_ = 0;
+}
+
+void MpvSurfacePlugin::OnViewHierarchyChanged(GtkWidget*, GtkWidget*,
+                                              gpointer data) {
+  auto* self = static_cast<MpvSurfacePlugin*>(data);
+  if (self->window_) return;
+  if (self->ResolveWindow())
+    self->FlushPending();
+  else
+    self->WatchForWindow();
+}
+
+void MpvSurfacePlugin::OnRealize(GtkWidget*, gpointer data) {
+  auto* self = static_cast<MpvSurfacePlugin*>(data);
+  if (!self->window_ && self->ResolveWindow()) self->FlushPending();
+}
+
+// From the idle source: the waiting calls run outside the realize emission,
+// once GTK is done setting the toplevel up.
+void MpvSurfacePlugin::FlushPending() {
+  if (pending_.empty() || flush_source_) return;
+  flush_source_ = g_idle_add(OnFlushPending, this);
+}
+
+gboolean MpvSurfacePlugin::OnFlushPending(gpointer data) {
+  auto* self = static_cast<MpvSurfacePlugin*>(data);
+  self->flush_source_ = 0;
+  std::vector<FlMethodCall*> calls;
+  calls.swap(self->pending_);
+  for (FlMethodCall* call : calls) {
+    self->HandleMethodCall(call);
+    g_object_unref(call);
+  }
+  return G_SOURCE_REMOVE;
 }
 
 // ---- channel plumbing ---------------------------------------------------
@@ -528,6 +671,22 @@ void MpvSurfacePlugin::OnViewSizeAllocate(GtkWidget*, GdkRectangle*,
 void MpvSurfacePlugin::HandleMethodCall(FlMethodCall* call) {
   const gchar* method = fl_method_call_get_name(call);
   FlValue* args = fl_method_call_get_args(call);
+  const bool needs_window = std::strcmp(method, "eligibility") == 0 ||
+                            std::strcmp(method, "attach") == 0;
+  // Before the toplevel is realized (an app that registers plugins early, or
+  // a call before the first frame): wait for it. Pending calls keep their
+  // order, and a later one waits behind them.
+  if (needs_window && !window_gone_) {
+    const bool resolved = ResolveWindow();
+    if (!resolved || !pending_.empty()) {
+      pending_.push_back(FL_METHOD_CALL(g_object_ref(call)));
+      if (resolved)
+        FlushPending();
+      else
+        WatchForWindow();
+      return;
+    }
+  }
   if (std::strcmp(method, "eligibility") == 0) {
     HandleEligibility(call);
     return;
@@ -609,21 +768,23 @@ const MpvSurfacePlugin::Eligibility& MpvSurfacePlugin::GetEligibility() {
     else
       e.surface = true;
   }
-  g_message("mpv_surface: eligibility surface=%d gpuNextRenderer=%d reason=%s",
+  g_message("[media_kit_hdr] eligibility surface=%d gpuNextRenderer=%d reason=%s",
             e.surface, e.gpu_next, e.reason ? e.reason : "none");
   eligibility_ = e;
   return *eligibility_;
 }
 
+// `{eligible, reason?}`: the surface's own reason first, then
+// `rendererUnavailable` for a libmpv without the gpu-next render API.
 void MpvSurfacePlugin::HandleEligibility(FlMethodCall* call) {
   const Eligibility& e = GetEligibility();
+  const char* reason = e.reason;
+  if (!reason && !e.gpu_next) reason = "rendererUnavailable";
   g_autoptr(FlValue) map = fl_value_new_map();
-  fl_value_set_string_take(map, "surface", fl_value_new_bool(e.surface));
-  fl_value_set_string_take(map, "gpuNextRenderer",
-                           fl_value_new_bool(e.gpu_next));
-  fl_value_set_string_take(
-      map, "reason",
-      e.reason ? fl_value_new_string(e.reason) : fl_value_new_null());
+  fl_value_set_string_take(map, "eligible",
+                           fl_value_new_bool(e.surface && e.gpu_next));
+  if (reason)
+    fl_value_set_string_take(map, "reason", fl_value_new_string(reason));
   RespondValue(call, map);
 }
 
@@ -667,16 +828,13 @@ void MpvSurfacePlugin::HandleAttach(FlMethodCall* call, int64_t handle,
     return;
   }
   auto failed = [&](const std::string& step) {
-    g_warning("mpv_surface: attach failed: %s", step.c_str());
+    g_warning("[media_kit_hdr] attach failed: %s", step.c_str());
     RespondError(call, "attach-failed", "attach: " + step);
   };
 #ifndef NDEBUG
-  // Debug builds only: fail every attach before anything is created, to
-  // drive the texture fallback and the failure record by hand
-  // (player/docs/playback.md, "Linux video output").
-  if (const char* force = getenv("MYDIA_FORCE_SURFACE_FAIL");
+  if (const char* force = getenv(kForceAttachFailEnv);
       force && *force && std::strcmp(force, "0") != 0) {
-    failed("forced by MYDIA_FORCE_SURFACE_FAIL");
+    failed(std::string("forced by ") + kForceAttachFailEnv);
     return;
   }
 #endif
@@ -869,7 +1027,7 @@ gboolean MpvSurfacePlugin::OnPollTick(gpointer data) {
   if (poll->detaching) {
     done = expired || GetMpv(poll->detaching->mpv, "current-vo").empty();
     if (done && expired)
-      g_warning("mpv_surface: detach: the output did not go within 2 s");
+      g_warning("[media_kit_hdr] detach: the output did not go within 2 s");
   } else {
     done = self->TickAwait(poll, expired);
   }
@@ -906,9 +1064,9 @@ bool MpvSurfacePlugin::TickAwait(Poll* poll, bool expired) {
   }
   if (!started && !failed && !expired) return false;
   if (failed)
-    g_warning("mpv_surface: mpv deselected the video track: the output failed");
+    g_warning("[media_kit_hdr] mpv deselected the video track: the output failed");
   else if (!started)
-    g_warning("mpv_surface: video output did not start within 2 s");
+    g_warning("[media_kit_hdr] video output did not start within 2 s");
   fl_value_set_string_take(reply, "started", fl_value_new_bool(started));
   fl_value_set_string_take(reply, "failed", fl_value_new_bool(failed));
   RespondValue(poll->call, reply);
@@ -990,7 +1148,7 @@ void MpvSurfacePlugin::ApplyColor(Attachment* a) {
   a->surface->SetTag(t.tag);
   a->applied = t;
   a->has_applied = true;
-  g_message("mpv_surface: target prim=%s trc=%s peak=%s tagged=%d",
+  g_message("[media_kit_hdr] target prim=%s trc=%s peak=%s tagged=%d",
             OptionValue(t, "target-prim").c_str(),
             OptionValue(t, "target-trc").c_str(),
             OptionValue(t, "target-peak").c_str(), t.tag.tagged);
@@ -1039,7 +1197,7 @@ void MpvSurfacePlugin::SendEvent(FlValue* event) {
   if (!listening_) return;
   g_autoptr(GError) error = nullptr;
   if (!fl_event_channel_send(display_channel_, event, nullptr, &error))
-    g_warning("mpv_surface: display event failed: %s", error->message);
+    g_warning("[media_kit_hdr] display event failed: %s", error->message);
 }
 
 void MpvSurfacePlugin::TeardownAll() {
@@ -1060,10 +1218,11 @@ void MpvSurfacePlugin::TeardownAll() {
 
 // ---- registration -------------------------------------------------------
 
-MpvSurfacePlugin* MpvSurfacePluginRegister(GtkWindow* window, FlView* view) {
-  return new MpvSurfacePlugin(window, view);
+MpvSurfacePlugin* MpvSurfacePluginCreate(FlBinaryMessenger* messenger,
+                                         FlView* view) {
+  return new MpvSurfacePlugin(messenger, view);
 }
 
 void MpvSurfacePluginFree(MpvSurfacePlugin* plugin) { delete plugin; }
 
-}  // namespace mydia
+}  // namespace media_kit_hdr

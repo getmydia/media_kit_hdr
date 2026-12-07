@@ -2,7 +2,7 @@
 
 #include "color-management-v1-client.h"
 
-namespace mydia {
+namespace media_kit_hdr {
 
 namespace {
 
@@ -52,4 +52,4 @@ OutputDescription ParseImageDescriptionInfo(const ImageDescriptionInfo& info) {
   return out;
 }
 
-}  // namespace mydia
+}  // namespace media_kit_hdr

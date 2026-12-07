@@ -1,10 +1,10 @@
 // Plain-assert unit test for color_target. Build and run standalone:
-//   D="$(mktemp -d)"; R=player/linux/runner/mpv_surface
-//   g++ -std=c++17 -Wall -Wextra -I "$R" "$R/color_target.cc"
+//   D="$(mktemp -d)"; R=packages/media_kit_hdr/linux
+//   g++ -std=c++17 -Wall -Wextra -I "$R/src" "$R/src/color_target.cc"
 //       "$R/test/color_target_test.cc" -o "$D/color_target_test"
 //   "$D/color_target_test"
 // (one command line; wrapped here for width)
-// Also registered with ctest from player/linux/runner/CMakeLists.txt.
+// Also registered with ctest from linux/CMakeLists.txt (-DBUILD_TESTING=ON).
 #undef NDEBUG
 #include <cassert>
 #include <cmath>
@@ -14,7 +14,7 @@
 
 #include "color_target.h"
 
-using namespace mydia;
+using namespace media_kit_hdr;
 
 static OutputDescription Pq(double min, double max, double target_max,
                             double ref) {

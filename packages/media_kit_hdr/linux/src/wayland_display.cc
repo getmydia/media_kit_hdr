@@ -15,7 +15,7 @@
 #include "color-management-v1-client.h"
 #include "output_description.h"
 
-namespace mydia {
+namespace media_kit_hdr {
 
 namespace {
 
@@ -147,7 +147,7 @@ const wp_image_description_info_v1_listener kInfoListener = {
 void DescriptionFailed(void* data, wp_image_description_v1* description,
                        uint32_t cause, const char* message) {
   auto* o = static_cast<Output*>(data);
-  g_warning("mpv_surface: image description of output %s failed (%u): %s",
+  g_warning("[media_kit_hdr] image description of output %s failed (%u): %s",
             o->name.c_str(), cause, message);
   wp_image_description_v1_destroy(description);
   o->pending = nullptr;
@@ -484,7 +484,7 @@ void WaylandDisplay::Impl::StartDispatch() {
   auto* s = reinterpret_cast<QueueSource*>(source);
   s->owner = this;
   s->fd_tag = g_source_add_unix_fd(source, wl_display_get_fd(display), G_IO_IN);
-  g_source_set_name(source, "mydia-wayland-queue");
+  g_source_set_name(source, "media-kit-hdr-wayland-queue");
   g_source_attach(source, nullptr);
 }
 
@@ -508,7 +508,7 @@ void WaylandDisplay::Impl::DispatchQueue() {
   pollfd pfd = {wl_display_get_fd(display), POLLIN, 0};
   if (poll(&pfd, 1, 0) > 0 && (pfd.revents & POLLIN)) {
     if (wl_display_read_events(display) < 0) {
-      g_warning("mpv_surface: reading Wayland events failed");
+      g_warning("[media_kit_hdr] reading Wayland events failed");
       return;
     }
   } else {
@@ -561,7 +561,7 @@ void WaylandDisplay::TrackOutputs(
     std::function<void(const OutputDescription&)> on_change) {
   StopTracking();
   if (wl_surface_add_listener(surface, &kSurfaceListener, impl_.get()) != 0) {
-    g_warning("mpv_surface: tracked surface already has a listener");
+    g_warning("[media_kit_hdr] tracked surface already has a listener");
     return;
   }
   impl_->tracked = surface;
@@ -599,4 +599,4 @@ void WaylandDisplay::Roundtrip() {
   wl_display_roundtrip_queue(impl_->display, impl_->queue);
 }
 
-}  // namespace mydia
+}  // namespace media_kit_hdr

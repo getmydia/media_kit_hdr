@@ -10,8 +10,8 @@
 // that run at the default main-loop priority (a method channel handler
 // qualifies), never from a high-priority source: a roundtrip there can run
 // ahead of GDK's own dispatch of the events it is waiting behind.
-#ifndef MYDIA_MPV_SURFACE_WAYLAND_DISPLAY_H_
-#define MYDIA_MPV_SURFACE_WAYLAND_DISPLAY_H_
+#ifndef MEDIA_KIT_HDR_WAYLAND_DISPLAY_H_
+#define MEDIA_KIT_HDR_WAYLAND_DISPLAY_H_
 
 #include <EGL/egl.h>
 #include <gdk/gdk.h>
@@ -28,7 +28,7 @@ struct wl_subcompositor;
 struct wl_surface;
 struct wp_color_manager_v1;
 
-namespace mydia {
+namespace media_kit_hdr {
 
 class WaylandDisplay {
  public:
@@ -112,6 +112,6 @@ class WaylandDisplay {
   std::unique_ptr<Impl> impl_;
 };
 
-}  // namespace mydia
+}  // namespace media_kit_hdr
 
-#endif  // MYDIA_MPV_SURFACE_WAYLAND_DISPLAY_H_
+#endif  // MEDIA_KIT_HDR_WAYLAND_DISPLAY_H_

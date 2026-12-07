@@ -2,14 +2,14 @@
 // image description and the source's HDR-ness to a Wayland surface tag and to
 // mpv's target options. No Wayland, EGL or mpv dependency, so it is unit tested
 // on its own (see test/color_target_test.cc).
-#ifndef MYDIA_MPV_SURFACE_COLOR_TARGET_H_
-#define MYDIA_MPV_SURFACE_COLOR_TARGET_H_
+#ifndef MEDIA_KIT_HDR_COLOR_TARGET_H_
+#define MEDIA_KIT_HDR_COLOR_TARGET_H_
 
 #include <string>
 #include <utility>
 #include <vector>
 
-namespace mydia {
+namespace media_kit_hdr {
 
 enum class Transfer { kUnknown, kSrgb, kGamma22, kBt1886, kPq, kHlg, kLinear };
 enum class Primaries { kUnknown, kSrgb, kBt2020 };
@@ -55,6 +55,6 @@ ColorTarget ColorTargetFor(bool hint_on, const OutputDescription& output);
 // Untagged surface; target-prim, target-trc and target-peak all auto.
 ColorTarget ResetTarget();
 
-}  // namespace mydia
+}  // namespace media_kit_hdr
 
-#endif  // MYDIA_MPV_SURFACE_COLOR_TARGET_H_
+#endif  // MEDIA_KIT_HDR_COLOR_TARGET_H_
