@@ -32,6 +32,9 @@ class _Surface implements HdrSurfacePlatform {
   final attachOptionLists = <List<(String, String)>?>[];
   final rects = <(int, Rect, double)>[];
 
+  /// Live subscriptions to [surfaceLost].
+  int lostListeners = 0;
+
   // ignore: close_sinks
   final lostEvents = StreamController<int>.broadcast();
 
@@ -80,7 +83,14 @@ class _Surface implements HdrSurfacePlatform {
   Future<HdrAppliedTarget?> appliedTarget(int handle) async => null;
 
   @override
-  Stream<int> get surfaceLost => lostEvents.stream;
+  Stream<int> get surfaceLost => Stream<int>.multi((controller) {
+        lostListeners++;
+        final sub = lostEvents.stream.listen(controller.add);
+        controller.onCancel = () {
+          lostListeners--;
+          return sub.cancel();
+        };
+      }, isBroadcast: true);
 }
 
 class _Player extends PlatformPlayer {
@@ -475,6 +485,23 @@ void main() {
       controller.onRect(const Rect.fromLTWH(20, 30, 640, 360), 1.25);
       await tester.pump();
       expect(surface.rects, hasLength(2), reason: 'the ratio changed');
+    });
+
+    testWidgets('a second attach does not leak the first loss subscription', (
+      tester,
+    ) async {
+      _onLinux();
+      final surface = _Surface();
+      final controller = _controller(surface, handle: 8);
+      controller.onRect(const Rect.fromLTWH(0, 0, 400, 300), 1);
+      expect(await controller.attach(), HdrAttachResult.attached);
+      expect(await controller.attach(), HdrAttachResult.attached);
+      await tester.pump();
+      expect(surface.lostListeners, 1);
+
+      await controller.detach();
+      await tester.pump();
+      expect(surface.lostListeners, 0);
     });
 
     testWidgets('surfaceLost falls back without recording', (tester) async {

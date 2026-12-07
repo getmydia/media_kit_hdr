@@ -164,6 +164,25 @@ void main() {
     );
   });
 
+  testWidgets('Android builds a black box with no platform view', (
+    tester,
+  ) async {
+    _onPlatform(tester, TargetPlatform.android);
+    final controller = _controller(_Surface());
+    await tester.pumpWidget(_app(HdrVideo(controller: controller)));
+    await tester.pump();
+
+    expect(find.byType(AppKitView), findsNothing);
+    expect(find.byType(UiKitView), findsNothing);
+    final backdrop = tester.widget<ColoredBox>(
+      find.descendant(
+        of: find.byType(HdrVideo),
+        matching: find.byType(ColoredBox),
+      ),
+    );
+    expect(backdrop.color, const Color(0xFF000000));
+  });
+
   testWidgets('Windows and Linux build a transparent box with no platform view',
       (tester) async {
     _onPlatform(tester, TargetPlatform.windows);

@@ -94,6 +94,7 @@ class HdrVideoController {
         .$2;
   }
 
+  /// The player whose output this controller attaches.
   final Player player;
 
   final HdrSurfacePlatform _platform;
@@ -180,6 +181,8 @@ class HdrVideoController {
   /// before the attach call, so a loss straight after it is not missed.
   void _followLoss(int handle) {
     if (defaultTargetPlatform != TargetPlatform.linux) return;
+    // A second attach replaces the first one's subscription, not leaks it.
+    unawaited(_lostEvents?.cancel());
     _lostEvents = _platform.surfaceLost.listen(
       (lostHandle) {
         if (lostHandle != handle || _lost.isCompleted) return;
@@ -258,7 +261,7 @@ class HdrVideoController {
   }
 
   /// Turns `target-colorspace-hint` on for an HDR source and off for SDR,
-  /// as the source's gamma becomes known or changes. See [colorspaceHintFor].
+  /// as the source's gamma becomes known or changes. See `colorspaceHintFor`.
   void _followColorspace(int handle) {
     void apply(VideoParams params) {
       final hint = colorspaceHintFor(params.gamma);

@@ -24,6 +24,7 @@ import 'surface_platform.dart';
 /// but this surface bypasses. See [wakelock] and
 /// [pauseUponEnteringBackgroundMode].
 class HdrVideo extends StatefulWidget {
+  /// Creates the surface for [controller].
   const HdrVideo({
     super.key,
     required this.controller,
@@ -32,6 +33,7 @@ class HdrVideo extends StatefulWidget {
     this.pauseUponEnteringBackgroundMode = true,
   });
 
+  /// The controller that attaches mpv's output to this surface.
   final HdrVideoController controller;
 
   /// How the picture fills the box, applied as mpv's `panscan`.
@@ -121,7 +123,7 @@ class _HdrVideoState extends State<HdrVideo> {
             onPlatformViewCreated: controller.onViewCreated,
           ),
         ),
-      _ => ColoredBox(
+      TargetPlatform.macOS => ColoredBox(
           color: const Color(0xFF000000),
           child: AppKitView(
             key: controller.viewKey,
@@ -130,6 +132,10 @@ class _HdrVideoState extends State<HdrVideo> {
             onPlatformViewCreated: controller.onViewCreated,
           ),
         ),
+      // Android and Fuchsia have no surface: a black box, as on the web.
+      TargetPlatform.android ||
+      TargetPlatform.fuchsia =>
+        const ColoredBox(color: Color(0xFF000000)),
     };
   }
 }
