@@ -1,5 +1,5 @@
-#ifndef RUNNER_MPV_SURFACE_MPV_WRITER_H_
-#define RUNNER_MPV_SURFACE_MPV_WRITER_H_
+#ifndef MEDIA_KIT_HDR_MPV_WRITER_H_
+#define MEDIA_KIT_HDR_MPV_WRITER_H_
 
 #include <cstdint>
 #include <optional>
@@ -27,4 +27,4 @@ class MpvWriter {
                                                  const std::string& name) = 0;
 };
 
-#endif  // RUNNER_MPV_SURFACE_MPV_WRITER_H_
+#endif  // MEDIA_KIT_HDR_MPV_WRITER_H_

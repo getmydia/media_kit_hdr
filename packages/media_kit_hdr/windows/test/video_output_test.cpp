@@ -4,7 +4,7 @@
 #include <map>
 #include <string>
 
-#include "mpv_surface/attach_sequence.h"
+#include "attach_sequence.h"
 
 namespace {
 

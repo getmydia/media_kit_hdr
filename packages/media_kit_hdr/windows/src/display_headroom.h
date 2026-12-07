@@ -1,5 +1,5 @@
-#ifndef RUNNER_MPV_SURFACE_DISPLAY_HEADROOM_H_
-#define RUNNER_MPV_SURFACE_DISPLAY_HEADROOM_H_
+#ifndef MEDIA_KIT_HDR_DISPLAY_HEADROOM_H_
+#define MEDIA_KIT_HDR_DISPLAY_HEADROOM_H_
 
 #include <cstdint>
 
@@ -30,4 +30,4 @@ double SdrWhiteNits(uint32_t sdr_white_level);
 // does. Never below 1, and 1 when either input is missing.
 DisplayHeadroom HeadroomFor(const MonitorLuminance& monitor);
 
-#endif  // RUNNER_MPV_SURFACE_DISPLAY_HEADROOM_H_
+#endif  // MEDIA_KIT_HDR_DISPLAY_HEADROOM_H_

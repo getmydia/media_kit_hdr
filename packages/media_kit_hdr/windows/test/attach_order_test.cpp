@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-#include "mpv_surface/attach_sequence.h"
+#include "attach_sequence.h"
 
 namespace {
 

@@ -1,15 +1,15 @@
-#ifndef RUNNER_MPV_SURFACE_LIBMPV_WRITER_H_
-#define RUNNER_MPV_SURFACE_LIBMPV_WRITER_H_
+#ifndef MEDIA_KIT_HDR_LIBMPV_WRITER_H_
+#define MEDIA_KIT_HDR_LIBMPV_WRITER_H_
 
 #include <mutex>
 
-#include "mpv_surface/mpv_writer.h"
+#include "mpv_writer.h"
 
 // MpvWriter over the libmpv-2.dll media_kit loads into the process.
 //
 // The symbols are resolved at runtime (GetModuleHandleW, else LoadLibraryW,
-// then GetProcAddress), like the macOS MpvApi.swift's dlsym, so the runner
-// links no import library for a DLL a plugin already ships. Resolution
+// then GetProcAddress), like the Darwin MpvApi.swift's dlsym, so the plugin
+// links no import library: the media_kit libs package ships the DLL. Resolution
 // happens on the first call, not at startup: media_kit opens the DLL lazily
 // when the first player is created. If the symbols cannot be found, every
 // write fails with MPV_ERROR_NOT_IMPLEMENTED, every read returns nullopt, and
@@ -38,4 +38,4 @@ class LibmpvWriter : public MpvWriter {
   Free free_ = nullptr;
 };
 
-#endif  // RUNNER_MPV_SURFACE_LIBMPV_WRITER_H_
+#endif  // MEDIA_KIT_HDR_LIBMPV_WRITER_H_

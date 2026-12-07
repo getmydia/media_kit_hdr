@@ -1,9 +1,12 @@
-#ifndef RUNNER_MPV_SURFACE_HOST_WINDOW_H_
-#define RUNNER_MPV_SURFACE_HOST_WINDOW_H_
+#ifndef MEDIA_KIT_HDR_HOST_WINDOW_H_
+#define MEDIA_KIT_HDR_HOST_WINDOW_H_
 
 #include <windows.h>
 
 #include <memory>
+
+// The plugin DLL's module handle, which owns the plugin's window classes.
+HINSTANCE PluginInstance();
 
 // The owner's client area in screen coordinates: the rectangle the host
 // window covers. Empty while the owner is minimized.
@@ -70,4 +73,4 @@ class HostWindow {
 bool HandleOwnerMessage(HostWindow* host, HWND owner, UINT msg,
                         WPARAM wparam);
 
-#endif  // RUNNER_MPV_SURFACE_HOST_WINDOW_H_
+#endif  // MEDIA_KIT_HDR_HOST_WINDOW_H_

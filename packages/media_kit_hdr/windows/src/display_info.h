@@ -1,11 +1,11 @@
-#ifndef RUNNER_MPV_SURFACE_DISPLAY_INFO_H_
-#define RUNNER_MPV_SURFACE_DISPLAY_INFO_H_
+#ifndef MEDIA_KIT_HDR_DISPLAY_INFO_H_
+#define MEDIA_KIT_HDR_DISPLAY_INFO_H_
 
 #include <windows.h>
 
 #include <string>
 
-// What the `mydia/mpv-surface/display` event channel reports for a monitor:
+// What the `media_kit_hdr/surface/events` event channel reports for a monitor:
 // `{edrHeadroom, potentialHeadroom, screenName}`.
 struct DisplayInfo {
   double edr_headroom = 1;
@@ -23,4 +23,4 @@ struct DisplayInfo {
 // DXGI factory each time, which is cheap next to how rarely it runs.
 DisplayInfo ReadDisplayInfo(HMONITOR monitor);
 
-#endif  // RUNNER_MPV_SURFACE_DISPLAY_INFO_H_
+#endif  // MEDIA_KIT_HDR_DISPLAY_INFO_H_

@@ -1,4 +1,4 @@
-#include "mpv_surface/mpv_worker.h"
+#include "mpv_worker.h"
 
 #include <gtest/gtest.h>
 

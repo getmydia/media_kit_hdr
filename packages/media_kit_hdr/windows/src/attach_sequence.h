@@ -1,12 +1,12 @@
-#ifndef RUNNER_MPV_SURFACE_ATTACH_SEQUENCE_H_
-#define RUNNER_MPV_SURFACE_ATTACH_SEQUENCE_H_
+#ifndef MEDIA_KIT_HDR_ATTACH_SEQUENCE_H_
+#define MEDIA_KIT_HDR_ATTACH_SEQUENCE_H_
 
 #include <cstdint>
 #include <string>
 #include <utility>
 #include <vector>
 
-#include "mpv_surface/mpv_writer.h"
+#include "mpv_writer.h"
 
 // The mpv write and poll sequences behind the surface channel's attach,
 // awaitVideoOutput and detach, free of windows.h so they are unit tested on
@@ -95,4 +95,4 @@ bool DetachFromHost(MpvWriter& writer, int64_t handle, PollClock& clock);
 bool DetachMayTouchHost(bool owns_host, uint64_t detach_generation,
                         uint64_t current_generation);
 
-#endif  // RUNNER_MPV_SURFACE_ATTACH_SEQUENCE_H_
+#endif  // MEDIA_KIT_HDR_ATTACH_SEQUENCE_H_

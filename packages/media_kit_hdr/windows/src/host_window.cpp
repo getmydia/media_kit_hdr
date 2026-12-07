@@ -1,10 +1,13 @@
-#include "mpv_surface/host_window.h"
+#include "host_window.h"
 
-#include "mpv_surface/host_geometry.h"
+#include "host_geometry.h"
+
+// The linker-provided base of the module this file is linked into.
+extern "C" IMAGE_DOS_HEADER __ImageBase;
 
 namespace {
 
-constexpr const wchar_t kHostWindowClassName[] = L"MYDIA_MPV_HOST_WINDOW";
+constexpr const wchar_t kHostWindowClassName[] = L"MEDIA_KIT_HDR_HOST_WINDOW";
 
 LRESULT CALLBACK HostWndProc(HWND const window, UINT const message,
                              WPARAM const wparam,
@@ -16,7 +19,7 @@ LRESULT CALLBACK HostWndProc(HWND const window, UINT const message,
     case WM_MOUSEACTIVATE:
       return MA_NOACTIVATE;
   }
-  return DefWindowProc(window, message, wparam, lparam);
+  return DefWindowProcW(window, message, wparam, lparam);
 }
 
 // Registers the host window class once per process. It is left registered
@@ -24,20 +27,25 @@ LRESULT CALLBACK HostWndProc(HWND const window, UINT const message,
 const wchar_t* HostWindowClass() {
   static bool registered = false;
   if (!registered) {
-    WNDCLASS window_class{};
+    WNDCLASSW window_class{};
     window_class.lpfnWndProc = HostWndProc;
-    window_class.hInstance = GetModuleHandle(nullptr);
-    window_class.hCursor = LoadCursor(nullptr, IDC_ARROW);
+    window_class.hInstance = PluginInstance();
+    window_class.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     window_class.hbrBackground =
         static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH));
     window_class.lpszClassName = kHostWindowClassName;
-    registered = RegisterClass(&window_class) != 0 ||
+    registered = RegisterClassW(&window_class) != 0 ||
                  GetLastError() == ERROR_CLASS_ALREADY_EXISTS;
   }
   return kHostWindowClassName;
 }
 
 }  // namespace
+
+HINSTANCE PluginInstance() {
+  // The module this code is linked into: the plugin DLL, not the app's exe.
+  return reinterpret_cast<HINSTANCE>(&__ImageBase);
+}
 
 RECT HostRectFor(HWND owner) {
   RECT client{};
@@ -58,11 +66,11 @@ std::unique_ptr<HostWindow> HostWindow::Create(HWND owner) {
   }
   RECT rect = HostRectFor(owner);
   // No owner/parent on purpose: see the class comment in host_window.h.
-  HWND hwnd = CreateWindowEx(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
+  HWND hwnd = CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
                              HostWindowClass(), L"", WS_POPUP, rect.left,
                              rect.top, rect.right - rect.left,
                              rect.bottom - rect.top, nullptr, nullptr,
-                             GetModuleHandle(nullptr), nullptr);
+                             PluginInstance(), nullptr);
   if (hwnd == nullptr) {
     return nullptr;
   }

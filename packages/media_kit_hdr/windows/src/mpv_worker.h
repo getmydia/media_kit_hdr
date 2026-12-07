@@ -1,5 +1,5 @@
-#ifndef RUNNER_MPV_SURFACE_MPV_WORKER_H_
-#define RUNNER_MPV_SURFACE_MPV_WORKER_H_
+#ifndef MEDIA_KIT_HDR_MPV_WORKER_H_
+#define MEDIA_KIT_HDR_MPV_WORKER_H_
 
 #include <functional>
 #include <memory>
@@ -39,4 +39,4 @@ class MpvWorker {
   std::thread thread_;
 };
 
-#endif  // RUNNER_MPV_SURFACE_MPV_WORKER_H_
+#endif  // MEDIA_KIT_HDR_MPV_WORKER_H_

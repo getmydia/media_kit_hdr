@@ -1,4 +1,4 @@
-#include "mpv_surface/mpv_surface_plugin.h"
+#include "mpv_surface_plugin.h"
 
 #include <dwmapi.h>
 #include <flutter/event_stream_handler_functions.h>
@@ -11,8 +11,11 @@
 #include <string>
 #include <utility>
 
-#include "mpv_surface/display_info.h"
-#include "mpv_surface/libmpv_writer.h"
+#include "display_info.h"
+#include "libmpv_writer.h"
+#include "teardown.h"
+
+namespace media_kit_hdr {
 
 namespace {
 
@@ -20,9 +23,10 @@ using flutter::EncodableList;
 using flutter::EncodableMap;
 using flutter::EncodableValue;
 
-constexpr const char kChannelName[] = "mydia/mpv-surface";
-constexpr const char kDisplayChannelName[] = "mydia/mpv-surface/display";
-constexpr const wchar_t kReplyMessageName[] = L"MydiaMpvSurfaceReply";
+constexpr const char kChannelName[] = "media_kit_hdr/surface";
+constexpr const char kDisplayChannelName[] = "media_kit_hdr/surface/events";
+constexpr const wchar_t kReplyMessageName[] = L"MediaKitHdrSurfaceReply";
+constexpr const wchar_t kReplyWindowClassName[] = L"MEDIA_KIT_HDR_REPLY_WINDOW";
 
 // How long Shutdown() waits for the worker: the detach poll plus slack for
 // the handoff back.
@@ -30,7 +34,7 @@ constexpr std::chrono::milliseconds kShutdownWait(
     static_cast<int>(kDetachTimeoutSeconds * 1000) + 500);
 
 void Log(const std::string& message) {
-  OutputDebugStringA(("MpvSurface: " + message + "\n").c_str());
+  OutputDebugStringA(("[media_kit_hdr] " + message + "\n").c_str());
 }
 
 const EncodableValue* Argument(const EncodableMap& args, const char* name) {
@@ -74,6 +78,20 @@ std::optional<std::vector<MpvOption>> ParseOptions(const EncodableMap& args) {
     options.emplace_back(*name, *value);
   }
   return options;
+}
+
+// Whether |hwnd| is a real top-level window: a child of the desktop. A view
+// still parked under HWND_MESSAGE (before the runner's SetChildContent) has
+// the message-only root as its parent instead.
+bool IsTopLevelWindow(HWND hwnd) {
+  return hwnd != nullptr && IsWindow(hwnd) &&
+         GetAncestor(hwnd, GA_PARENT) == GetDesktopWindow();
+}
+
+// The message the reply window drains the replies on.
+UINT ReplyMessage() {
+  static const UINT message = RegisterWindowMessageW(kReplyMessageName);
+  return message;
 }
 
 // Waits, bounded, for the worker to signal from Shutdown()'s last task.
@@ -146,21 +164,21 @@ class Barrier {
 }  // namespace
 
 // Hands work from the worker thread to the platform thread: Post queues it
-// and wakes the owner window with the registered reply message, whose
-// handler calls Take. Once closed, posted work is dropped.
+// and wakes the reply window with the registered reply message, whose
+// handler calls Take. Once closed, posted work is dropped and the window is
+// never posted to again, so it can be destroyed.
 class MpvSurfacePlugin::ReplyQueue {
  public:
   ReplyQueue(HWND window, UINT message) : window_(window), message_(message) {}
 
   // Any thread.
   void Post(std::function<void()> task) {
-    {
-      std::lock_guard<std::mutex> lock(mutex_);
-      if (closed_) {
-        return;
-      }
-      tasks_.push_back(std::move(task));
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (closed_) {
+      return;
     }
+    tasks_.push_back(std::move(task));
+    // Under the lock, so nothing posts once Close() has returned.
     PostMessageW(window_, message_, 0, 0);
   }
 
@@ -174,12 +192,13 @@ class MpvSurfacePlugin::ReplyQueue {
 
   void Close() {
     std::deque<std::function<void()>> dropped;
-    std::lock_guard<std::mutex> lock(mutex_);
-    closed_ = true;
-    dropped.swap(tasks_);
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      closed_ = true;
+      dropped.swap(tasks_);
+    }
+    // |dropped| is destroyed here, outside the lock.
   }
-
-  UINT message() const { return message_; }
 
  private:
   const HWND window_;
@@ -189,15 +208,59 @@ class MpvSurfacePlugin::ReplyQueue {
   bool closed_ = false;
 };
 
-MpvSurfacePlugin::MpvSurfacePlugin(flutter::BinaryMessenger* messenger,
-                                   HWND owner)
-    : owner_(owner),
-      writer_(std::make_shared<LibmpvWriter>()),
-      replies_(std::make_shared<ReplyQueue>(
-          owner, RegisterWindowMessageW(kReplyMessageName))),
-      worker_(std::make_unique<MpvWorker>()) {
+// static
+void MpvSurfacePlugin::RegisterWithRegistrar(
+    flutter::PluginRegistrarWindows* registrar) {
+  registrar->AddPlugin(std::make_unique<MpvSurfacePlugin>(registrar));
+}
+
+// static
+LRESULT CALLBACK MpvSurfacePlugin::ReplyWndProc(HWND window, UINT message,
+                                                WPARAM wparam,
+                                                LPARAM lparam) noexcept {
+  if (message == ReplyMessage()) {
+    auto* plugin = reinterpret_cast<MpvSurfacePlugin*>(
+        GetWindowLongPtrW(window, GWLP_USERDATA));
+    if (plugin != nullptr) {
+      plugin->DrainReplies();
+    }
+    return 0;
+  }
+  return DefWindowProcW(window, message, wparam, lparam);
+}
+
+MpvSurfacePlugin::MpvSurfacePlugin(flutter::PluginRegistrarWindows* registrar)
+    : registrar_(registrar), writer_(std::make_shared<LibmpvWriter>()) {
+  // The reply window: message-only, owned by the platform thread, which is
+  // the thread registering plugins.
+  WNDCLASSW window_class{};
+  window_class.lpfnWndProc = ReplyWndProc;
+  window_class.hInstance = PluginInstance();
+  window_class.lpszClassName = kReplyWindowClassName;
+  if (RegisterClassW(&window_class) != 0 ||
+      GetLastError() == ERROR_CLASS_ALREADY_EXISTS) {
+    reply_window_ = CreateWindowExW(0, kReplyWindowClassName, L"", 0, 0, 0, 0,
+                                    0, HWND_MESSAGE, nullptr, PluginInstance(),
+                                    nullptr);
+  }
+  if (reply_window_ != nullptr) {
+    SetWindowLongPtrW(reply_window_, GWLP_USERDATA,
+                      reinterpret_cast<LONG_PTR>(this));
+    replies_ = std::make_shared<ReplyQueue>(reply_window_, ReplyMessage());
+    worker_ = std::make_unique<MpvWorker>();
+  } else {
+    // No worker: every call that needs mpv replies "unavailable".
+    Log("could not create the reply window; the surface is unavailable");
+  }
+
+  window_proc_delegate_ = registrar_->RegisterTopLevelWindowProcDelegate(
+      [this](HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam) {
+        return HandleTopLevelMessage(hwnd, message, wparam, lparam);
+      });
+
   methods_ = std::make_unique<flutter::MethodChannel<EncodableValue>>(
-      messenger, kChannelName, &flutter::StandardMethodCodec::GetInstance());
+      registrar_->messenger(), kChannelName,
+      &flutter::StandardMethodCodec::GetInstance());
   methods_->SetMethodCallHandler(
       [this](const flutter::MethodCall<EncodableValue>& call,
              std::unique_ptr<MethodResult> result) {
@@ -205,7 +268,7 @@ MpvSurfacePlugin::MpvSurfacePlugin(flutter::BinaryMessenger* messenger,
       });
 
   display_ = std::make_unique<flutter::EventChannel<EncodableValue>>(
-      messenger, kDisplayChannelName,
+      registrar_->messenger(), kDisplayChannelName,
       &flutter::StandardMethodCodec::GetInstance());
   display_->SetStreamHandler(
       std::make_unique<flutter::StreamHandlerFunctions<EncodableValue>>(
@@ -225,16 +288,46 @@ MpvSurfacePlugin::MpvSurfacePlugin(flutter::BinaryMessenger* messenger,
 
 MpvSurfacePlugin::~MpvSurfacePlugin() {
   Shutdown();
+  // PluginRegistrarWindows destroys its plugins first thing in its own
+  // destructor, so the registrar and its messenger are still alive here.
+  if (window_proc_delegate_.has_value()) {
+    registrar_->UnregisterTopLevelWindowProcDelegate(*window_proc_delegate_);
+  }
   methods_->SetMethodCallHandler(nullptr);
   display_->SetStreamHandler(nullptr);
   display_sink_ = nullptr;
 }
 
+HWND MpvSurfacePlugin::Owner() {
+  if (owner_ == nullptr) {
+    // Not at registration: the view sits under HWND_MESSAGE until the runner
+    // parents it, and GA_ROOT would answer the view itself.
+    flutter::FlutterView* view = registrar_->GetView();
+    HWND view_hwnd = view == nullptr ? nullptr : view->GetNativeWindow();
+    HWND root =
+        view_hwnd == nullptr ? nullptr : GetAncestor(view_hwnd, GA_ROOT);
+    if (IsTopLevelWindow(root)) {
+      owner_ = root;
+    }
+  }
+  return owner_;
+}
+
 std::optional<LRESULT> MpvSurfacePlugin::HandleTopLevelMessage(
     HWND hwnd, UINT message, WPARAM wparam, LPARAM /*lparam*/) {
-  if (message == replies_->message()) {
-    DrainReplies();
-    return 0;
+  // The delegate only ever sees the runner's top-level window: the first
+  // message resolves the owner without waiting for a method call.
+  if (owner_ == nullptr && IsTopLevelWindow(hwnd)) {
+    owner_ = hwnd;
+  }
+
+  if (message == WM_DESTROY) {
+    // What the runner's OnDestroy did by hand: the engine is still alive
+    // here (the runner handles WM_DESTROY after the delegates), so the
+    // pending replies still reach Dart, and detaching mpv finishes before
+    // the host window is destroyed.
+    Shutdown();
+    return std::nullopt;
   }
 
   // Only the current host follows the owner. Kept hosts stay hidden, so
@@ -264,6 +357,25 @@ void MpvSurfacePlugin::HandleMethodCall(
   // carry it.
   std::shared_ptr<MethodResult> result = std::move(unique_result);
   const std::string& method = call.method_name();
+
+  // The calls that need no handle, or that only Linux implements.
+  if (method == "eligibility") {
+    // Always eligible. Windows 10 is the only OS requirement (DXGI 1.6 HDR
+    // reporting and d3d11 gpu-next), and Flutter's own Windows floor is
+    // already Windows 10, so the app could not be running otherwise. The
+    // version is deliberately not checked with IsWindows10OrGreater: that
+    // answers false for an app whose manifest lacks the Windows 10
+    // compatibility GUID, and a plugin cannot supply the app's manifest.
+    result->Success(EncodableValue(EncodableMap{
+        {EncodableValue("eligible"), EncodableValue(true)},
+    }));
+    return;
+  }
+  if (method == "setRect" || method == "appliedTarget") {
+    result->Success();
+    return;
+  }
+
   const auto* args = std::get_if<EncodableMap>(call.arguments());
   std::optional<int64_t> handle_arg =
       args == nullptr ? std::nullopt : LongArgument(*args, "handle");
@@ -331,10 +443,17 @@ void MpvSurfacePlugin::Attach(int64_t handle, std::vector<MpvOption> options,
     result->Error("unavailable", "attach: the mpv surface has shut down");
     return;
   }
+  HWND owner = Owner();
+  if (owner == nullptr) {
+    // The view has no top-level window yet. Not `attach-failed`: nothing
+    // about this libmpv is known.
+    result->Error("host-failed", "attach: no top-level Flutter window");
+    return;
+  }
   // A re-attach (another handle, or the same one again) reuses the current
   // host: the previous handle's output is the caller's to detach first.
   if (!host_) {
-    host_ = HostWindow::Create(owner_);
+    host_ = HostWindow::Create(owner);
     if (!host_) {
       // Not `attach-failed`: that code means mpv refused a write, which Dart
       // records against the app version. A window that could not be created
@@ -439,6 +558,9 @@ void MpvSurfacePlugin::RunOnWorker(
 }
 
 void MpvSurfacePlugin::DrainReplies() {
+  if (!replies_) {
+    return;
+  }
   for (std::function<void()>& reply : replies_->Take()) {
     reply();
   }
@@ -477,24 +599,25 @@ void MpvSurfacePlugin::Shutdown() {
     worker_.reset();
   }
   replies_->Close();
+  if (reply_window_ != nullptr) {
+    SetWindowLongPtrW(reply_window_, GWLP_USERDATA, 0);
+    DestroyWindow(reply_window_);
+    reply_window_ = nullptr;
+  }
 
-  if (cleared.value_or(false)) {
-    host_.reset();
-  } else if (host_) {
-    kept_hosts_.push_back(std::move(host_));
-  }
-  // mpv may still render into these: hide them and let them go with the
-  // process rather than destroy a window it uses.
-  for (auto& kept : kept_hosts_) {
-    kept->Show(false);
-    static_cast<void>(kept.release());
-  }
-  kept_hosts_.clear();
+  // mpv may still render into a host whose output did not clear: those are
+  // hidden and go with the process rather than destroy a window it uses.
+  static_cast<void>(
+      ReleaseHostsAtShutdown<HostWindow>(cleared, host_, kept_hosts_));
 }
 
 bool MpvSurfacePlugin::SetTransparent(bool transparent) {
   if (transparent_ == transparent) {
     return true;
+  }
+  HWND owner = Owner();
+  if (owner == nullptr) {
+    return !transparent;
   }
   // Blur-behind with an empty region makes DWM honour the alpha Flutter
   // renders, without any blur. DwmExtendFrameIntoClientArea is not enough:
@@ -506,7 +629,7 @@ bool MpvSurfacePlugin::SetTransparent(bool transparent) {
   blur.fEnable = transparent ? TRUE : FALSE;
   HRGN region = transparent ? CreateRectRgn(0, 0, -1, -1) : nullptr;
   blur.hRgnBlur = region;
-  const HRESULT result = DwmEnableBlurBehindWindow(owner_, &blur);
+  const HRESULT result = DwmEnableBlurBehindWindow(owner, &blur);
   if (region) {
     DeleteObject(region);
   }
@@ -528,7 +651,13 @@ void MpvSurfacePlugin::ReportDisplay() {
   if (!display_sink_) {
     return;
   }
-  last_monitor_ = MonitorFromWindow(owner_, MONITOR_DEFAULTTONEAREST);
+  HWND owner = Owner();
+  // Before the owner is known (a listener that arrives first), the primary
+  // monitor stands in; the first move or display change corrects it.
+  last_monitor_ =
+      owner != nullptr
+          ? MonitorFromWindow(owner, MONITOR_DEFAULTTONEAREST)
+          : MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY);
   DisplayInfo info = ReadDisplayInfo(last_monitor_);
   display_sink_->Success(EncodableValue(EncodableMap{
       {EncodableValue("edrHeadroom"), EncodableValue(info.edr_headroom)},
@@ -537,3 +666,5 @@ void MpvSurfacePlugin::ReportDisplay() {
       {EncodableValue("screenName"), EncodableValue(info.screen_name)},
   }));
 }
+
+}  // namespace media_kit_hdr

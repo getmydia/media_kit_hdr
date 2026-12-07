@@ -1,4 +1,4 @@
-#include "mpv_surface/libmpv_writer.h"
+#include "libmpv_writer.h"
 
 #include <windows.h>
 
@@ -37,7 +37,7 @@ bool LibmpvWriter::Resolve() {
       get_ = nullptr;
       free_ = nullptr;
       OutputDebugStringW(
-          L"MpvSurface: libmpv-2.dll or its symbols not found; mpv calls are "
+          L"[media_kit_hdr] libmpv-2.dll or its symbols not found; mpv calls are "
           L"no-ops\n");
     }
   });

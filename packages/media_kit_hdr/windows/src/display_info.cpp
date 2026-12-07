@@ -1,16 +1,35 @@
-#include "mpv_surface/display_info.h"
+#include "display_info.h"
 
 #include <dxgi1_6.h>
 #include <wrl/client.h>
 
+#include <string>
 #include <vector>
 
-#include "mpv_surface/display_headroom.h"
-#include "utils.h"
+#include "display_headroom.h"
 
 using Microsoft::WRL::ComPtr;
 
 namespace {
+
+// |utf16| as UTF-8; empty when it does not convert.
+std::string Utf8FromUtf16(const wchar_t* utf16) {
+  if (utf16 == nullptr) {
+    return std::string();
+  }
+  // -1: |utf16| is null-terminated, and the length counts the terminator.
+  const int length = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, utf16,
+                                         -1, nullptr, 0, nullptr, nullptr);
+  if (length <= 1) {
+    return std::string();
+  }
+  std::string utf8(static_cast<size_t>(length - 1), '\0');
+  if (WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, utf16, -1,
+                          utf8.data(), length, nullptr, nullptr) == 0) {
+    return std::string();
+  }
+  return utf8;
+}
 
 // HDR state and peak luminance of the DXGI output driving |monitor|. Leaves
 // |luminance| untouched when no output matches or the OS predates
