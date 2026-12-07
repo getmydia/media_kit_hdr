@@ -1,6 +1,6 @@
 name: media_kit_hdr_libs_windows
 description: Windows libmpv for package:media_kit_hdr, a shinchiro/mpv-winbuild-cmake build (mpv 0.42) with gpu-next and d3d11.
-version: 0.1.0-dev
+version: 0.1.0
 repository: https://github.com/getmydia/media_kit_hdr/tree/main/packages/media_kit_hdr_libs_windows
 issue_tracker: https://github.com/getmydia/media_kit_hdr/issues
 topics:

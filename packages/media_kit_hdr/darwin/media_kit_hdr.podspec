@@ -8,7 +8,7 @@
 #
 Pod::Spec.new do |s|
   s.name             = 'media_kit_hdr'
-  s.version          = '0.1.0-dev'
+  s.version          = '0.1.0'
   s.summary          = 'HDR video output for media_kit.'
   s.description      = <<-DESC
 HDR video output for media_kit: mpv's gpu-next output in a platform view, with EDR.

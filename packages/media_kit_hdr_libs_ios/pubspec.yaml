@@ -1,6 +1,6 @@
 name: media_kit_hdr_libs_ios
 description: iOS libmpv for package:media_kit_hdr, the video-hdr build of libmpv-darwin-build (mpv 0.42, libplacebo, MoltenVK, gpu-context=moltenvk).
-version: 0.1.0-dev
+version: 0.1.0
 repository: https://github.com/getmydia/media_kit_hdr/tree/main/packages/media_kit_hdr_libs_ios
 issue_tracker: https://github.com/getmydia/media_kit_hdr/issues
 topics:

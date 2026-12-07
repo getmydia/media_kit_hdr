@@ -1,0 +1,53 @@
+name: Publish
+
+# Each package publishes from its own tag, <package>-v<version>, for example
+# media_kit_hdr-v0.1.0. pub.dev's automated publishing for each package is set
+# to this repository, the tag pattern <package>-v{{version}} and the pub.dev
+# environment, so only a tag push from here can publish.
+on:
+  push:
+    tags:
+      - '*-v[0-9]+.[0-9]+.[0-9]+*'
+
+env:
+  FLUTTER_VERSION: 3.50.1
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: pub.dev
+    permissions:
+      contents: read
+      id-token: write # pub.dev authenticates the job with GitHub's OIDC token.
+    steps:
+      - uses: actions/checkout@v5
+      - name: Resolve the package from the tag
+        id: tag
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          package="${tag%-v*}"
+          version="${tag##*-v}"
+          dir="packages/${package}"
+          if [ ! -f "${dir}/pubspec.yaml" ]; then
+            echo "::error::No package ${package} for tag ${tag}"
+            exit 1
+          fi
+          declared="$(sed -n 's/^version: *//p' "${dir}/pubspec.yaml")"
+          if [ "${declared}" != "${version}" ]; then
+            echo "::error::${dir}/pubspec.yaml declares ${declared}, the tag says ${version}"
+            exit 1
+          fi
+          echo "dir=${dir}" >> "$GITHUB_OUTPUT"
+      # Writes the OIDC-backed pub.dev token to the shared pub config, which
+      # Flutter's pub reads too.
+      - uses: dart-lang/setup-dart@v1
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+      - name: Publish
+        working-directory: ${{ steps.tag.outputs.dir }}
+        run: |
+          flutter pub get
+          flutter pub publish --dry-run
+          flutter pub publish --force

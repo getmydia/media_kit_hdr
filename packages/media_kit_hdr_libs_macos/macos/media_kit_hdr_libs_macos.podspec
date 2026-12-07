@@ -53,7 +53,7 @@ Pod::Spec.new do |s|
   system("make") or raise "media_kit_hdr_libs_macos: make failed preparing the libmpv frameworks"
 
   s.name             = 'media_kit_hdr_libs_macos'
-  s.version          = '0.1.0-dev'
+  s.version          = '0.1.0'
   s.summary          = 'macOS libmpv with HDR output for package:media_kit_hdr'
   s.description      = <<-DESC
   macOS libmpv (the video-hdr build of libmpv-darwin-build) for package:media_kit and package:media_kit_hdr.
