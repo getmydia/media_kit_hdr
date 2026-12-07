@@ -17,7 +17,7 @@ jobs:
   dart:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -43,7 +43,7 @@ jobs:
   linux:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Install build dependencies
         run: |
           sudo apt-get update
@@ -74,7 +74,7 @@ jobs:
         swiftpm: [off, on]
     name: macos (SwiftPM ${{ matrix.swiftpm }})
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -101,12 +101,24 @@ jobs:
 
   ios:
     runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        swiftpm: [off, on]
+    name: ios (SwiftPM ${{ matrix.swiftpm }})
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
+      - name: Select SwiftPM ${{ matrix.swiftpm }}
+        run: |
+          if [ "${{ matrix.swiftpm }}" = on ]; then
+            flutter config --enable-swift-package-manager
+          else
+            flutter config --no-enable-swift-package-manager
+          fi
       - run: flutter pub get
       - name: Build the example
         working-directory: example
@@ -132,7 +144,7 @@ jobs:
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Standalone GoogleTest
         shell: bash
         run: |
@@ -164,7 +176,7 @@ jobs:
         os: [macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -176,7 +188,7 @@ jobs:
   no-app-name:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: No references to the app the packages came from
         run: |
           # Split so this file does not match itself.
