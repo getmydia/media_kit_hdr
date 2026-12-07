@@ -20,7 +20,7 @@ enum HdrVideoFit {
 ///
 /// The output first: gpu-next over Vulkan (MoltenVK) on the host view,
 /// `target-colorspace-hint` off until the source turns out to be HDR (see
-/// [colorspaceHintFor]), and VideoToolbox decode. Then mpv's own defaults
+/// `colorspaceHintFor`), and VideoToolbox decode. Then mpv's own defaults
 /// for the quality options
 /// media_kit lowers on every player for its texture path; its
 /// `hdr-compute-peak=no` in particular degrades HDR tone mapping. `dither`

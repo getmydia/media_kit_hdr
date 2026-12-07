@@ -5,7 +5,7 @@ library;
 import 'dart:async';
 
 import 'package:flutter/foundation.dart'
-    show TargetPlatform, debugPrint, immutable;
+    show TargetPlatform, debugPrint, immutable, internal;
 import 'package:flutter/services.dart';
 
 import 'attach_options.dart';
@@ -38,6 +38,7 @@ bool surfaceUsesPlatformView(TargetPlatform platform) =>
 /// output's colour description instead and leaves the headroom at 1.
 @immutable
 class HdrDisplayInfo {
+  /// Creates the description of a screen.
   const HdrDisplayInfo({
     required this.edrHeadroom,
     required this.potentialHeadroom,
@@ -55,6 +56,8 @@ class HdrDisplayInfo {
 
   /// The most headroom the screen can ever offer.
   final double potentialHeadroom;
+
+  /// The screen's name as the system reports it; empty when it does not.
   final String screenName;
 
   /// Linux: whether the output is in HDR mode (a PQ description).
@@ -75,6 +78,8 @@ class HdrDisplayInfo {
   /// Linux: the output's reference (SDR white) luminance in nits.
   final double? referenceLuminance;
 
+  /// Parses the plugin's reply. Not for apps.
+  @internal
   static HdrDisplayInfo fromMap(Map<Object?, Object?> map) => HdrDisplayInfo(
         edrHeadroom: (map['edrHeadroom'] as num?)?.toDouble() ?? 1,
         potentialHeadroom: (map['potentialHeadroom'] as num?)?.toDouble() ?? 1,
@@ -124,6 +129,7 @@ class HdrDisplayInfo {
 /// output side of the stats panel's Color row on Linux.
 @immutable
 class HdrAppliedTarget {
+  /// Creates an applied colour target.
   const HdrAppliedTarget({
     required this.primaries,
     required this.transfer,
@@ -145,6 +151,8 @@ class HdrAppliedTarget {
   /// Whether the surface carries a colour description.
   final bool tagged;
 
+  /// Parses the plugin's reply. Not for apps.
+  @internal
   static HdrAppliedTarget fromMap(Map<Object?, Object?> map) =>
       HdrAppliedTarget(
         primaries: map['primaries'] as String? ?? 'auto',
@@ -154,7 +162,7 @@ class HdrAppliedTarget {
       );
 }
 
-/// What [HdrSurfacePlatform.awaitVideoOutput] found.
+/// What `HdrSurfacePlatform.awaitVideoOutput` found.
 enum HdrOutputStart {
   /// `current-vo` is set, or the source has no video.
   started,
@@ -231,7 +239,7 @@ abstract interface class HdrSurfacePlatform {
   /// handle with no live surface (never attached, or lost).
   Future<void> detach(int handle);
 
-  /// What the Linux plugin's probe found. [HdrEligibility.none] when the
+  /// What the Linux plugin's probe found. [HdrEligibility.unsupported] when the
   /// plugin is absent or fails.
   Future<HdrEligibility> eligibility();
 

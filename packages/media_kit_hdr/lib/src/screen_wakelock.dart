@@ -7,6 +7,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 /// and the superseded one releasing must not turn the screen off under its
 /// replacement. Only the 0 to 1 and 1 to 0 transitions reach the platform.
 class ScreenWakelockCounter {
+  /// Creates a counter. [toggle] replaces the `wakelock_plus` call, for tests.
   ScreenWakelockCounter({Future<void> Function(bool enable)? toggle})
       : _toggle = toggle ?? _wakelockPlus;
 
@@ -22,12 +23,14 @@ class ScreenWakelockCounter {
   /// Whether the screen is being kept on.
   bool get held => _holders > 0;
 
+  /// Adds a holder; the first one turns the wakelock on.
   void acquire() {
     _holders++;
     if (_holders == 1) _set(true);
   }
 
-  /// A no-op when nothing holds it.
+  /// Removes a holder; the last one turns the wakelock off. A no-op when
+  /// nothing holds it.
   void release() {
     if (_holders == 0) return;
     _holders--;

@@ -3,8 +3,8 @@
 /// to the background.
 ///
 /// media_kit's `Video` applies both itself, but the mpv surface (iOS 16+,
-/// macOS, Windows) never builds `Video`, and lost them. An app owns one of
-/// these per `Player` and builds `Video` with its own copies off.
+/// macOS, Windows, Linux) never builds `Video`, so it has neither. An app
+/// owns one of these per `Player` and builds `Video` with its own copies off.
 library;
 
 import 'dart:async';
@@ -14,6 +14,8 @@ import 'package:media_kit/media_kit.dart';
 
 import 'screen_wakelock.dart';
 
+/// Holds the screen wakelock while a [Player] plays and pauses it when the app
+/// goes to the background. One per player; [dispose] it with the player.
 class PlaybackSessionPolicy {
   /// [holdWakelock] false never takes the screen wakelock. [pauseOnBackground]
   /// false never pauses when the app goes to the background. [deferPause]
@@ -128,6 +130,7 @@ class PlaybackSessionPolicy {
     unawaited(_player.pause());
   }
 
+  /// Releases the wakelock and stops listening. Idempotent.
   void dispose() {
     if (_disposed) return;
     _onPlaying(false);
