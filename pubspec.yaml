@@ -1,0 +1,12 @@
+name: media_kit_hdr_workspace
+publish_to: none
+
+environment:
+  sdk: ^3.6.0
+
+workspace:
+  - packages/media_kit_hdr
+  - packages/media_kit_hdr_libs_macos
+  - packages/media_kit_hdr_libs_ios
+  - packages/media_kit_hdr_libs_windows
+  - example
