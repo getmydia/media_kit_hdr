@@ -48,6 +48,12 @@ class HdrVideo extends StatefulWidget {
 }
 
 class _HdrVideoState extends State<HdrVideo> {
+  // The policy's lifetime is this State's. Moving the widget to another
+  // parent in one frame does not preserve the State (only the platform view
+  // survives, through controller.viewKey): the new State's initState runs
+  // during build and acquires the ref-counted wakelock before the old one's
+  // dispose releases it in finalizeTree, so the screen stays on. A move
+  // across frames does toggle it.
   PlaybackSessionPolicy? _policy;
 
   @override
@@ -93,6 +99,8 @@ class _HdrVideoState extends State<HdrVideo> {
   @override
   Widget build(BuildContext context) {
     final controller = widget.controller;
+    // No native surface on the web: a black box, never a platform view.
+    if (kIsWeb) return const ColoredBox(color: Color(0xFF000000));
     return switch (defaultTargetPlatform) {
       // Nothing opaque here or above: the subsurface is below the Flutter
       // view and shows only through transparent pixels.

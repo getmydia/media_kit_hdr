@@ -242,6 +242,29 @@ void main() {
     expect(surface.rects, hasLength(1));
   });
 
+  testWidgets('Linux paints nothing opaque in the HdrVideo subtree', (
+    tester,
+  ) async {
+    _onPlatform(tester, TargetPlatform.linux);
+    final controller = _controller(_Surface());
+    await tester.pumpWidget(_app(HdrVideo(controller: controller)));
+    await tester.pump();
+
+    final subtree = find.descendant(
+      of: find.byType(HdrVideo),
+      matching: find.byWidgetPredicate(
+        (w) => w is ColoredBox || w is DecoratedBox,
+      ),
+    );
+    for (final w in tester.widgetList(subtree)) {
+      if (w is ColoredBox) expect(w.color.a, 0);
+      if (w is DecoratedBox) {
+        final d = w.decoration;
+        expect(d is BoxDecoration && d.color == null && d.image == null, true);
+      }
+    }
+  });
+
   testWidgets('Linux converts with a fractional device pixel ratio', (
     tester,
   ) async {
@@ -326,6 +349,11 @@ void main() {
   testWidgets(
       're-parenting via the controller key keeps one view and keeps the '
       'wakelock held', (tester) async {
+    // Only the platform view is preserved, through controller.viewKey; the
+    // HdrVideo State is new after the move. The wakelock survives because,
+    // in one frame, the new policy acquires (initState during build) before
+    // the old one releases (dispose in finalizeTree) and the counter is
+    // ref-counted. A move across frames would toggle it.
     _onPlatform(tester, TargetPlatform.macOS);
     final controller = _controller(_Surface(), playing: true);
     var created = 0;
