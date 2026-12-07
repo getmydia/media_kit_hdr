@@ -130,12 +130,16 @@ class _PlayerPageState extends State<PlayerPage> {
 
     await player.open(Media(source));
     // The output check needs the source's tracks.
-    try {
-      await player.stream.tracks
-          .firstWhere((t) => t.video.any((v) => v.id != 'auto' && v.id != 'no'))
-          .timeout(const Duration(seconds: 10));
-    } on TimeoutException {
-      // Audio only, or a slow source: awaitVideoOutput decides.
+    bool hasVideo(Tracks t) =>
+        t.video.any((v) => v.id != 'auto' && v.id != 'no');
+    if (!hasVideo(player.state.tracks)) {
+      try {
+        await player.stream.tracks
+            .firstWhere(hasVideo)
+            .timeout(const Duration(seconds: 10));
+      } on TimeoutException {
+        // Audio only, or a slow source: awaitVideoOutput decides.
+      }
     }
     if (session != _session) return;
     final start = await controller.awaitVideoOutput();
