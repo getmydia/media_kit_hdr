@@ -16,7 +16,7 @@ Docs: [package README](packages/media_kit_hdr/README.md), [macOS and iOS](packag
 
 ## Patched media_kit_video
 
-`forks/media_kit_video` is `media_kit_video` 2.0.1 with local Linux patches: it renders on the GPU under Flutter 3.50 and later (upstream finds no current EGL context there and falls back to CPU rendering on the UI thread), it no longer frees a video output while a software redraw is still queued for it, and it reports the rendering path it chose in the mpv property `user-data/media-kit/render`. The workspace uses it through the root `dependency_overrides`, so the example's `Video` fallback gets the fix. It is not published. An app takes it with a git override, pinned to the latest `forks/media_kit_video/*` tag:
+`forks/media_kit_video` is `media_kit_video` 2.0.1 with local patches. On macOS and iOS its podspecs recognise the `media_kit_hdr_libs_*` packages, so the real plugin is built rather than a stub that leaves every texture `Video` black. On Linux it renders on the GPU under Flutter 3.50 and later (upstream finds no current EGL context there and falls back to CPU rendering on the UI thread), it no longer frees a video output while a software redraw is still queued for it, and it reports the rendering path it chose in the mpv property `user-data/media-kit/render`. The workspace uses it through the root `dependency_overrides`, so the example's `Video` fallback gets the fix. It is not published. An app takes it with a git override, pinned to the latest `forks/media_kit_video/*` tag:
 
 ```yaml
 dependency_overrides:
@@ -24,7 +24,7 @@ dependency_overrides:
     git:
       url: https://github.com/getmydia/media_kit_hdr
       path: forks/media_kit_video
-      ref: forks/media_kit_video/2.0.1+1
+      ref: forks/media_kit_video/2.0.1+2
 ```
 
 What each patch does, and when to drop the fork, is in [PATCHES.md](forks/media_kit_video/PATCHES.md).
