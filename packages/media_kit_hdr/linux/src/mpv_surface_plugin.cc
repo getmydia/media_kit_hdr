@@ -1162,19 +1162,21 @@ void MpvSurfacePlugin::Destroy(std::unique_ptr<Attachment> a) {
 // The toplevel and the FlView both go transparent while a surface is alive,
 // or the video below them would not show: the toplevel through the style
 // class, the view through its background colour, which Flutter's template
-// paints opaque black. FlView has no getter for that colour, so it comes
-// back as the template's black, not whatever the app had set.
+// paints opaque black. The view goes transparent on the first attach and is
+// never restored: FlView has no getter for the colour, and an app may keep
+// the view transparent for its own reasons. With the class removed, the
+// window's background covers the unpainted areas.
 void MpvSurfacePlugin::SetVideoShowing(bool showing) {
   GtkStyleContext* style = gtk_widget_get_style_context(GTK_WIDGET(window_));
   if (showing)
     gtk_style_context_add_class(style, kVideoStyleClass);
   else
     gtk_style_context_remove_class(style, kVideoStyleClass);
-  if (view_gone_) return;
-  const GdkRGBA background = {0, 0, 0, showing ? 0.0 : 1.0};
+  if (!showing || view_gone_) return;
+  const GdkRGBA background = {0, 0, 0, 0.0};
   fl_view_set_background_color(FL_VIEW(view_), &background);
-  g_debug("[media_kit_hdr] video %s: view background alpha %.0f",
-          showing ? "showing" : "gone", background.alpha);
+  g_debug("[media_kit_hdr] video showing: view background alpha %.0f",
+          background.alpha);
 }
 
 // WaylandDisplay follows one surface; the newest attachment's stands for the
