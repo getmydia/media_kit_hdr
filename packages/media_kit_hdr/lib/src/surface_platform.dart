@@ -197,11 +197,15 @@ abstract interface class HdrSurfacePlatform {
   /// `host-failed` when it could not create the host window, and Linux
   /// `window-gone` when the window has already been destroyed: failures
   /// outside mpv that say nothing about this machine's surface.
+  ///
+  /// [options] replaces [defaultHdrAttachOptions] as the options written;
+  /// null keeps the platform's own.
   Future<void> attach(
     int handle,
     int viewId, {
     Rect? rect,
     double? devicePixelRatio,
+    List<(String, String)>? options,
   });
 
   /// Linux only: moves and resizes the subsurface to [rect], the box's
@@ -301,13 +305,14 @@ class HdrSurfaceChannel implements HdrSurfacePlatform {
     int viewId, {
     Rect? rect,
     double? devicePixelRatio,
+    List<(String, String)>? options,
   }) =>
       _methods.invokeMethod<void>('attach', {
         'handle': handle,
         'viewId': viewId,
         'options': [
           for (final (name, value)
-              in _attachOptions ?? defaultHdrAttachOptions())
+              in options ?? _attachOptions ?? defaultHdrAttachOptions())
             [name, value],
         ],
         if (rect != null) 'rect': _rectArg(rect),

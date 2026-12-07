@@ -265,7 +265,10 @@ void main() {
   });
 
   group('HdrSurfaceChannel.attach', () {
-    Future<Object?> sent(HdrSurfaceChannel surface) async {
+    Future<Object?> sent(
+      HdrSurfaceChannel surface, {
+      List<(String, String)>? options,
+    }) async {
       Object? arguments;
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(channel, (call) async {
@@ -273,7 +276,7 @@ void main() {
         arguments = call.arguments;
         return null;
       });
-      await surface.attach(5, 0);
+      await surface.attach(5, 0, options: options);
       return arguments;
     }
 
@@ -301,6 +304,22 @@ void main() {
           'options': [
             ['vo', 'gpu-next'],
             ['gpu-api', 'nonexistent'],
+          ],
+        },
+      );
+    });
+
+    test('a per-call list beats the constructor override', () async {
+      expect(
+        await sent(
+          const HdrSurfaceChannel(attachOptions: [('vo', 'gpu-next')]),
+          options: [('vo', 'libmpv')],
+        ),
+        {
+          'handle': 5,
+          'viewId': 0,
+          'options': [
+            ['vo', 'libmpv'],
           ],
         },
       );
