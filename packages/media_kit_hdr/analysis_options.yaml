@@ -2,11 +2,8 @@ include: ../../analysis_options.yaml
 
 analyzer:
   exclude:
-    # Still to be ported (Tasks 4 to 6)
+    # Still to be ported (Tasks 4 and 6)
     - lib/src/player_video_surface.dart
-    - lib/src/playback_session_policy.dart
-    - lib/src/screen_wakelock.dart
     - test/player_video_surface_test.dart
     - test/player_video_surface_linux_test.dart
-    - test/playback_session_policy_test.dart
     - build/**

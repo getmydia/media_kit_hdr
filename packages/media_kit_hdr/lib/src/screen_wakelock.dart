@@ -38,7 +38,7 @@ class ScreenWakelockCounter {
   /// only the screen staying on or going off; it never reaches playback.
   void _set(bool enable) {
     Future.sync(() => _toggle(enable)).catchError((Object e) {
-      debugPrint('[Playback] wakelock ${enable ? 'on' : 'off'} failed: $e');
+      debugPrint('[media_kit_hdr] wakelock ${enable ? 'on' : 'off'} failed: $e');
     });
   }
 }

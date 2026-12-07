@@ -3,9 +3,8 @@
 /// to the background.
 ///
 /// media_kit's `Video` applies both itself, but the mpv surface (iOS 16+,
-/// macOS, Windows) never builds `Video`, and lost them. `PlayerScreen` owns
-/// one of these per `Player` and builds `Video` with its own copies off. See
-/// `design/specs/2026-12-06-player-playback-session-policy-design.md`.
+/// macOS, Windows) never builds `Video`, and lost them. An app owns one of
+/// these per `Player` and builds `Video` with its own copies off.
 library;
 
 import 'dart:async';
@@ -16,11 +15,19 @@ import 'package:media_kit/media_kit.dart';
 import 'screen_wakelock.dart';
 
 class PlaybackSessionPolicy {
+  /// [holdWakelock] false never takes the screen wakelock. [pauseOnBackground]
+  /// false never pauses when the app goes to the background. [deferPause]
+  /// returns true to hold off a background pause, for example while the app
+  /// swaps the player's source; the pause lands once it returns false.
   PlaybackSessionPolicy({
     required Player player,
-    ScreenWakelockCounter? wakelock,
+    bool holdWakelock = true,
+    bool pauseOnBackground = true,
     bool Function()? deferPause,
+    ScreenWakelockCounter? wakelock,
   }) : _player = player,
+       _holdWakelock = holdWakelock,
+       _pauseOnBackground = pauseOnBackground,
        _wakelock = wakelock ?? ScreenWakelockCounter.shared,
        _deferPause = deferPause ?? _never {
     _backgrounded = _isBackground(WidgetsBinding.instance.lifecycleState);
@@ -33,12 +40,14 @@ class PlaybackSessionPolicy {
 
   final Player _player;
   final ScreenWakelockCounter _wakelock;
+  final bool _holdWakelock;
+  final bool _pauseOnBackground;
 
-  /// True while a source switch is in flight. The switch plays its
-  /// replacement and waits for the position to move past the first value it
-  /// sees; a pause landing on that value would time the switch out and end
-  /// the new source's session. So playback that started in the background
-  /// is paused on the first position event after the switch has landed.
+  /// True while the app defers a background pause, such as a source switch in
+  /// flight. A switch plays its replacement and waits for the position to move
+  /// past the first value it sees; a pause landing on that value would time
+  /// it out. So playback that started in the background is paused on the
+  /// first position event after the deferral has ended.
   final bool Function() _deferPause;
   late final StreamSubscription<bool> _playing;
   late final AppLifecycleListener _lifecycle;
@@ -61,15 +70,16 @@ class PlaybackSessionPolicy {
 
   void _onPlaying(bool playing) {
     if (_disposed || playing == _holding) return;
-    if (playing && _backgrounded) _armPauseOnAdvance();
+    if (playing && _backgrounded && _pauseOnBackground) _armPauseOnAdvance();
     if (!playing) _cancelPauseOnAdvance();
     _holding = playing;
+    if (!_holdWakelock) return;
     if (playing) {
       _wakelock.acquire();
-      debugPrint('[Playback] wakelock on');
+      debugPrint('[media_kit_hdr] wakelock on');
     } else {
       _wakelock.release();
-      debugPrint('[Playback] wakelock off');
+      debugPrint('[media_kit_hdr] wakelock off');
     }
   }
 
@@ -88,7 +98,7 @@ class PlaybackSessionPolicy {
     }
     if (!_isBackground(state)) return;
     _backgrounded = true;
-    if (!_player.state.playing) return;
+    if (!_pauseOnBackground || !_player.state.playing) return;
     // Mid-switch, the replacement may not have advanced yet: pausing now
     // would stall the switch, so pause once it has landed.
     if (_deferPause()) {
@@ -114,7 +124,7 @@ class PlaybackSessionPolicy {
   }
 
   void _pauseForBackground() {
-    debugPrint('[Playback] paused for background');
+    debugPrint('[media_kit_hdr] paused for background');
     unawaited(_player.pause());
   }
 

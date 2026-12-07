@@ -1,10 +1,7 @@
 import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:media_kit/media_kit.dart';
-import 'package:player/core/playback/playback_controller.dart'
-    show awaitFirstAdvance;
-import 'package:player/core/player/playback_session_policy.dart';
-import 'package:player/core/player/screen_wakelock.dart';
+import 'package:media_kit_hdr/media_kit_hdr.dart';
 
 /// A media_kit player with no decoder, whose `playing` the test drives.
 class _FakePlatformPlayer extends PlatformPlayer {
@@ -37,6 +34,19 @@ class _FakePlatformPlayer extends PlatformPlayer {
     playCalls++;
     setPlaying(true);
   }
+}
+
+/// Completes once the position moves past the first value it sees, as an app
+/// switching a player's source waits for its replacement to start advancing.
+Future<void> awaitFirstAdvance(
+  Stream<Duration> positions, {
+  required Duration timeout,
+}) async {
+  Duration? first;
+  await positions.firstWhere((position) {
+    first ??= position;
+    return position != first;
+  }).timeout(timeout);
 }
 
 void main() {
@@ -297,6 +307,37 @@ void main() {
     policy.handleLifecycle(AppLifecycleState.inactive);
     policy.handleLifecycle(AppLifecycleState.resumed);
     fake.setPlaying(true);
+    await pumpEventQueue();
+    expect(fake.pauseCalls, 0);
+  });
+
+  test('holdWakelock false never acquires', () async {
+    final fake = _FakePlatformPlayer(playing: true);
+    final policy = PlaybackSessionPolicy(
+      player: Player(platformPlayer: fake),
+      holdWakelock: false,
+      wakelock: counter,
+    );
+    addTearDown(policy.dispose);
+    fake.setPlaying(false);
+    fake.setPlaying(true);
+    await pumpEventQueue();
+    expect(toggles, isEmpty);
+    expect(counter.held, isFalse);
+  });
+
+  test('pauseOnBackground false never pauses on paused or detached', () async {
+    final fake = _FakePlatformPlayer(playing: true);
+    final policy = PlaybackSessionPolicy(
+      player: Player(platformPlayer: fake),
+      pauseOnBackground: false,
+      wakelock: counter,
+    );
+    addTearDown(policy.dispose);
+
+    policy.handleLifecycle(AppLifecycleState.paused);
+    policy.handleLifecycle(AppLifecycleState.detached);
+    fake.setPosition(const Duration(milliseconds: 200));
     await pumpEventQueue();
     expect(fake.pauseCalls, 0);
   });
