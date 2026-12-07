@@ -4,6 +4,7 @@ library;
 
 export 'src/attach_options.dart' show HdrVideoFit, defaultHdrAttachOptions;
 export 'src/controller.dart' show HdrAttachResult, HdrVideoController;
+export 'src/hdr_video.dart' show HdrVideo;
 export 'src/eligibility.dart'
     show HdrEligibility, HdrIneligibleReason, hdrSurfaceEligibility;
 export 'src/playback_session_policy.dart' show PlaybackSessionPolicy;

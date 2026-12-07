@@ -2,8 +2,4 @@ include: ../../analysis_options.yaml
 
 analyzer:
   exclude:
-    # Still to be ported (Tasks 4 and 6)
-    - lib/src/player_video_surface.dart
-    - test/player_video_surface_test.dart
-    - test/player_video_surface_linux_test.dart
     - build/**
