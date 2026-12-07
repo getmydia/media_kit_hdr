@@ -6,7 +6,7 @@ import 'package:media_kit_hdr/media_kit_hdr.dart';
 /// A media_kit player with no decoder, whose `playing` the test drives.
 class _FakePlatformPlayer extends PlatformPlayer {
   _FakePlatformPlayer({bool playing = false})
-    : super(configuration: const PlayerConfiguration()) {
+      : super(configuration: const PlayerConfiguration()) {
     state = state.copyWith(playing: playing);
   }
 

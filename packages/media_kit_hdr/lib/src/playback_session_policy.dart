@@ -25,11 +25,11 @@ class PlaybackSessionPolicy {
     bool pauseOnBackground = true,
     bool Function()? deferPause,
     ScreenWakelockCounter? wakelock,
-  }) : _player = player,
-       _holdWakelock = holdWakelock,
-       _pauseOnBackground = pauseOnBackground,
-       _wakelock = wakelock ?? ScreenWakelockCounter.shared,
-       _deferPause = deferPause ?? _never {
+  })  : _player = player,
+        _holdWakelock = holdWakelock,
+        _pauseOnBackground = pauseOnBackground,
+        _wakelock = wakelock ?? ScreenWakelockCounter.shared,
+        _deferPause = deferPause ?? _never {
     _backgrounded = _isBackground(WidgetsBinding.instance.lifecycleState);
     _playing = player.stream.playing.listen(_onPlaying);
     _lifecycle = AppLifecycleListener(onStateChange: handleLifecycle);
