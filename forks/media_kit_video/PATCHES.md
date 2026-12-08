@@ -124,10 +124,32 @@ shows up in a stats panel instead of only as stutter. `user-data/` properties
 are free for clients to set (mpv 0.36 and later). Upstream sets nothing like
 it: an app that reads it must treat a missing property as "unknown".
 
+## macOS and iOS: the media_kit_hdr libs packages
+
+The macOS and iOS podspecs build the real plugin only when
+`common/darwin/Podspec/media_kit_utils.rb` finds a libs package in the app's
+`pubspec.lock`, and upstream looks only for `media_kit_libs_{ios,macos}_*`.
+An app that takes libmpv from `media_kit_hdr_libs_ios` and
+`media_kit_hdr_libs_macos` (which refuse to install next to the stock
+packages) gets nothing from upstream's check, so the podspec builds
+`Classes/stub`, which registers no channel handler. Every texture `Video`
+then fails with
+`MissingPluginException(No implementation found for method VideoOutputManager.Create on channel com.alexmercerind/media_kit_video)`
+and shows black. `HdrVideo` does not use this plugin, so the failure hides
+wherever the HDR surface starts, and shows up as black video wherever it falls
+back to the texture.
+
+The patch also accepts `media_kit_hdr_libs_<platform>`. Those packages keep
+upstream's `Frameworks/.symlinks/mpv/<slice>` layout, so the podspecs' framework
+search paths need no change. `pod install` prints
+`media_kit: INFO: package:media_kit_hdr_libs_ios found` when it applies, and
+`media_kit: WARNING: package:media_kit_libs_ios_*** not found` when it does not.
+
 ## Retiring it
 
 Remove the directory and the override once a `media_kit_video` release finds
-an EGL display without a current context. Upstream tracks this as
+an EGL display without a current context and recognises the media_kit_hdr
+libs packages (or an app stops using them). Upstream tracks this as
 media-kit/media-kit issue #1404; PR #1466 (an isolated EGL context) is the fix
 in flight. The dispose checks above apply separately. An app that reads
 `user-data/media-kit/render` loses it when the fork is dropped. Check by playing a video in the
