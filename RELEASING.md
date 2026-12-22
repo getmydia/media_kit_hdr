@@ -16,12 +16,13 @@ Both packages download the `video-hdr` xcframeworks from a release of https://gi
 
 ### Windows
 
-`packages/media_kit_hdr_libs_windows/windows/CMakeLists.txt` pins a shinchiro/mpv-winbuild-cmake release by URL, MD5 and SHA-256.
+`packages/media_kit_hdr_libs_windows/windows/CMakeLists.txt` pins a shinchiro/mpv-winbuild-cmake build, copied to a release of this repository, by URL, MD5 and SHA-256.
 
 1. Pick a release of https://github.com/shinchiro/mpv-winbuild-cmake and its `mpv-dev-x86_64-<date>-git-<sha>.7z` asset (the plain `x86_64` build, not `-v3`, which needs AVX2).
 2. Hash the download with `md5sum` and `sha256sum`.
-3. Update `LIBMPV`, the release tag in `LIBMPV_URL`, `LIBMPV_MD5` and `LIBMPV_SHA256`. Both hashes must match or the build stops.
-4. Delete `build/windows` in the example and rebuild. Check the licence note in the package README still holds (the statically linked FFmpeg decides it).
+3. Update `LIBMPV`, the date in `LIBMPV_URL`, `LIBMPV_MD5` and `LIBMPV_SHA256`. Both hashes must match or the build stops.
+4. Upload the archive and its source as a `libmpv-source-<date>` release, as the package README's bump steps describe. The build downloads from there.
+5. Delete `build/windows` in the example and rebuild. Check the licence note in the package README still holds (the statically linked FFmpeg decides it).
 
 ### Linux
 

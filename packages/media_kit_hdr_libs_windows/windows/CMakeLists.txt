@@ -103,8 +103,10 @@ endfunction()
 # libmpv archive containing the pre-built shared libraries & headers.
 set(LIBMPV "mpv-dev-x86_64-20261204-git-97f1d50712.7z")
 
-# Download URL, MD5 and SHA-256 hashes of the libmpv archive.
-set(LIBMPV_URL "https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20261204/${LIBMPV}")
+# Download URL, MD5 and SHA-256 hashes of the libmpv archive. The URL is an
+# unmodified copy, next to its source: upstream deletes all but its newest 30
+# releases.
+set(LIBMPV_URL "https://github.com/getmydia/media_kit_hdr/releases/download/libmpv-source-20261204/${LIBMPV}")
 set(LIBMPV_MD5 "8d48c36ebc43e9b859d75995657aba86")
 set(LIBMPV_SHA256 "eab23d8f7ccdc68e09c12372338a23fee8e279e6f74ddccc5b449cf2919ad201")
 
