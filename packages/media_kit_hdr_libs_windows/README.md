@@ -41,6 +41,20 @@ The ANGLE archive (used by media_kit_video's GL path) is media_kit's.
    `LIBMPV_MD5` and `LIBMPV_SHA256`. Both hashes must match or the build stops.
 4. Delete the app's Windows build directory (`build/windows`) and rebuild; the
    old archive is kept in the build directory until a hash stops matching.
+5. Build and host the source of the new DLL, which is GPLv3 (see NOTICE), from
+   a checkout of this repository. Do it with the bump: the script reads the
+   exact revisions from upstream's build logs, which GitHub deletes after 90
+   days.
+
+       nix shell nixpkgs#{cmake,ninja,meson,gcc,pkg-config,cargo,git,xz,gh} \
+         -c python3 tool/libmpv_source.py --work /some/empty/dir
+       gh release create libmpv-source-<date> --latest=false \
+         --title "libmpv source <date>" \
+         --notes "Corresponding source of the Windows libmpv-2.dll, <date>." \
+         /some/empty/dir/libmpv-source-<date>.tar.xz
+
+   Never delete one of these releases while an app that ships its DLL can still
+   be downloaded.
 
 ## License
 
@@ -53,6 +67,10 @@ The downloaded `libmpv-2.dll` is GPL, not LGPL. shinchiro's `ffmpeg.cmake`
 configures FFmpeg with `--enable-gpl --enable-version3`, so the combined
 `libmpv-2.dll` is distributed under the GPL (version 3). mpv itself is built
 without `-Dgpl=true`, but the statically linked FFmpeg decides the effective
-license. Distributing an app with this library must follow GPLv3 terms for it
-(source offer for the build recipe at the release linked above). The macOS and
-iOS builds are separate.
+license. Distributing an app with this library must follow GPLv3 terms for it,
+which include offering the complete corresponding source. The build recipe is
+not enough: it follows the branch heads of most packages. The source of each
+pinned build is the `libmpv-source-<date>` release of
+https://github.com/getmydia/media_kit_hdr/releases, for example
+https://github.com/getmydia/media_kit_hdr/releases/tag/libmpv-source-20261204.
+The macOS and iOS builds are separate.
