@@ -12,8 +12,8 @@ packages/media_kit_hdr_libs_windows/windows/CMakeLists.txt and:
 3. reads each git package's revision from the build logs. A run restores the
    source cache of an earlier run and logs what its `git fetch` moved, so the
    chain of cached runs gives the revision a package was left at. A package that
-   never moved within the logs still kept takes its branch's last commit before
-   the build. The recipe never updates curl once it is cached, so its revision
+   had not moved within the logs still kept is at the commit a later run moved it
+   from, or at its branch's present head if none has. The recipe never updates curl once it is cached, so its revision
    has to be worked out by hand and listed in REVISIONS below;
 4. checks everything out, verifies tarball hashes, and packs one archive.
 
@@ -75,16 +75,57 @@ REVISIONS.tsv  where each package comes from, its exact revision, and how that
                revision was established:
                  log     named by the build's own log
                  recipe  fixed by the recipe
-                 date    the branch's last commit before the build; it did not
-                         move in any build log still available
+                 unmoved the branch did not move in the logs before the build;
+                         this is where a later log or the branch itself has it
                  binary  inferred from strings in the DLL and the times of the
                          builds that could have fetched it
 
-To build from these files, configure the recipe with
--DSINGLE_SOURCE_LOCATION=<packages/>, -DTARGET_ARCH=x86_64-w64-mingw32,
--DCOMPILER_TOOLCHAIN=clang and -DCLANG_PACKAGES_LTO=ON. The Rust crates subrandr
-uses are in packages/subrandr/vendor. The compiler and its runtime libraries
-(LLVM and mingw-w64) are not included; recipe/toolchain names them.
+To build from these files, run ./prepare.sh once. It turns each directory in
+packages/ into a git repository, because the recipe replaces any that is not one
+with a fresh clone, and drops the pins to upstream history from the recipe. Then
+configure it with
+
+    cmake -G Ninja -S recipe -B build -DSINGLE_SOURCE_LOCATION=$PWD/packages \\
+      -DTARGET_ARCH=x86_64-w64-mingw32 -DCOMPILER_TOOLCHAIN=clang \\
+      -DCLANG_PACKAGES_LTO=ON
+
+and follow recipe/README.md from there, but do not run `ninja update`, which
+fetches newer sources. The Rust crates subrandr uses are in
+packages/subrandr/vendor. The compiler and its runtime libraries (LLVM and
+mingw-w64) are not included; recipe/toolchain names them and downloads them.
+"""
+
+PREPARE = r"""#!/usr/bin/env bash
+# Makes the recipe build the sources in packages/ instead of cloning them again.
+set -euo pipefail
+cd "$(dirname "$0")"
+
+for dir in packages/*/; do
+  # A directory holding only a tarball is unpacked by the recipe itself.
+  if [ -e "$dir/.git" ] || ! grep -q GIT_REPOSITORY "recipe/packages/$(basename "$dir").cmake"; then
+    continue
+  fi
+  (
+    cd "$dir"
+    git init -q -b source
+    git config user.name source
+    git config user.email source@localhost
+    git config core.autocrlf false
+    git config gc.auto 0
+    git add -A -f
+    git commit -q --no-verify --no-gpg-sign -m "Source as built"
+    # The recipe resets to the upstream branch after each package.
+    git remote add origin .
+    git fetch -q origin
+    git branch -q --set-upstream-to=origin/source
+  )
+done
+
+# These name commits of the original repositories.
+sed -i '/^ *GIT_RESET /d' recipe/packages/*.cmake
+# Not part of libmpv, and it looks up mpv's latest release while configuring.
+sed -i '/^ *mpv-release$/d' recipe/packages/CMakeLists.txt
+echo "Ready to configure."
 """
 
 
@@ -130,7 +171,7 @@ def job_log(run_id):
 
 
 def fetched(log):
-    """{(repository, branch): short sha} for each branch the log saw move."""
+    """{(repository, branch): (from, to)} for each branch the log saw move."""
     moved, repository = {}, None
     for line in log.splitlines():
         line = line.split(" ", 1)[-1]
@@ -140,10 +181,14 @@ def fetched(log):
             repository = None
         elif repository:
             match = re.match(
-                r"\s*\+?\s*[0-9a-f]+\.{2,3}([0-9a-f]+)\s+(\S+)\s+->\s+origin/", line
+                r"\s*\+?\s*([0-9a-f]+)\.{2,3}([0-9a-f]+)\s+(\S+)\s+->\s+origin/", line
             )
             if match:
-                moved[repository, match.group(2)] = match.group(1)
+                moved[repository, match.group(3)] = match.group(1, 2)
+            # git names no commit for a branch it had not seen before.
+            match = re.match(r"\s*\* \[new branch\]\s+(\S+)\s+->", line)
+            if match:
+                moved[repository, match.group(1)] = (None, None)
     return moved
 
 
@@ -155,13 +200,33 @@ def revisions_from_logs(run_id):
         if log is None:
             break
         runs.append(run_id)
-        for key, sha in fetched(log).items():
+        for key, (_, sha) in fetched(log).items():
             seen.setdefault(key, sha)  # the newest run wins
         cache = re.search(r"Cache restored from key: \S*-repository-(\d+)", log)
         run_id = cache.group(1) if cache else None
     oldest = api(f"actions/runs/{runs[-1]}")["created_at"]
     print(f"read {len(runs)} build logs, back to {oldest}")
     return seen, oldest
+
+
+def moves_after(run_id, started):
+    """Where each branch stood before the first later run that moved it."""
+    path = "actions/workflows/mpv_clang.yml/runs?per_page=100&created=>=" + started
+    listing = api(path)
+    if listing["total_count"] > 100:
+        sys.exit("more than 100 runs since the build; page through them")
+    runs = sorted(
+        (r for r in listing["workflow_runs"] if r["status"] == "completed"),
+        key=lambda r: r["created_at"],
+    )
+    ids = [r["id"] for r in runs if r["id"] != int(run_id)]
+    seen = {}
+    with concurrent.futures.ThreadPoolExecutor(8) as pool:
+        for log in pool.map(job_log, ids):
+            for key, (sha, _) in fetched(log or "").items():
+                seen.setdefault(key, sha)  # the oldest run wins
+    print(f"read {len(ids)} later runs")
+    return seen
 
 
 def configure(work, commit):
@@ -223,7 +288,7 @@ def packages(build):
     return found
 
 
-def fetch_git(name, info, out, logged, known, oldest, before):
+def fetch_git(name, info, out, logged, known, later, oldest):
     url, branch, target = info["repository"], info["branch"], out / name
     for attempt in range(3):
         try:
@@ -240,12 +305,11 @@ def fetch_git(name, info, out, logged, known, oldest, before):
     elif (norm(url), branch) in logged:
         how, sha = "log", logged[norm(url), branch]
     else:
-        how = "date"
-        sha = run(
-            "git", "rev-list", "-1", f"--before={before}", f"origin/{branch}", cwd=target
-        )
+        how, sha = "unmoved", later.get((norm(url), branch), f"origin/{branch}")
+    if not sha:
+        raise RuntimeError(f"{name}: a log has {branch} as new, without its commit")
     sha = run("git", "rev-parse", "--verify", f"{sha}^{{commit}}", cwd=target)
-    if how == "date":
+    if how == "unmoved":
         moved = run("git", "rev-list", "-1", f"--since={oldest}", sha, cwd=target)
         if moved:
             raise RuntimeError(f"{name}: {moved} is newer than {oldest}, yet no log has it")
@@ -290,6 +354,7 @@ def main():
     print(f"{asset}: run {run_id}, recipe {recipe}, started {started}")
 
     logged, oldest = revisions_from_logs(run_id)
+    later = moves_after(run_id, started)
     wanted = packages(configure(work, recipe))
     print(f"{len(wanted)} packages")
     known = REVISIONS.get(date, {})
@@ -307,7 +372,7 @@ def main():
     out.mkdir(parents=True)
     with concurrent.futures.ThreadPoolExecutor(8) as pool:
         jobs = [
-            pool.submit(fetch_git, name, info, out, logged, known, oldest, started)
+            pool.submit(fetch_git, name, info, out, logged, known, later, oldest)
             if info["method"] == "git"
             else pool.submit(fetch_url, name, info, out)
             for name, info in wanted.items()
@@ -339,6 +404,8 @@ def main():
     (top / "README").write_text(
         README.format(date=date, asset=asset, repo=REPO, recipe=recipe)
     )
+    (top / "prepare.sh").write_text(PREPARE)
+    (top / "prepare.sh").chmod(0o755)
     (top / "REVISIONS.tsv").write_text(
         "package\tsource\trevision\testablished by\n"
         + "".join("\t".join(row) + "\n" for row in sorted(rows))

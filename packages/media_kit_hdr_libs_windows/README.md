@@ -22,9 +22,11 @@ On the other platforms keep media_kit's own libs packages
 
 ## Where the library comes from
 
-`windows/CMakeLists.txt` downloads `mpv-dev-x86_64-<date>-git-<sha>.7z` from a
-release of https://github.com/shinchiro/mpv-winbuild-cmake at configure time,
-verifies its MD5 and SHA-256, and unpacks it into the build directory. The
+`windows/CMakeLists.txt` downloads `mpv-dev-x86_64-<date>-git-<sha>.7z` at
+configure time, verifies its MD5 and SHA-256, and unpacks it into the build
+directory. The file is built by https://github.com/shinchiro/mpv-winbuild-cmake
+and downloaded from an unmodified copy in this repository's
+`libmpv-source-<date>` release, because upstream deletes old releases. The
 current pin is release `20261204`, mpv v0.42.0-248-g97f1d5071 (client API
 2.7), the plain `x86_64` build (not `-v3`, which needs AVX2).
 
@@ -37,11 +39,9 @@ The ANGLE archive (used by media_kit_video's GL path) is media_kit's.
 1. Pick a release of shinchiro/mpv-winbuild-cmake and its
    `mpv-dev-x86_64-<date>-git-<sha>.7z` asset.
 2. Download the asset and hash it: `md5sum` and `sha256sum`.
-3. In `windows/CMakeLists.txt` update `LIBMPV`, the release tag in `LIBMPV_URL`,
+3. In `windows/CMakeLists.txt` update `LIBMPV`, the date in `LIBMPV_URL`,
    `LIBMPV_MD5` and `LIBMPV_SHA256`. Both hashes must match or the build stops.
-4. Delete the app's Windows build directory (`build/windows`) and rebuild; the
-   old archive is kept in the build directory until a hash stops matching.
-5. Build and host the source of the new DLL, which is GPLv3 (see NOTICE), from
+4. Host the archive and the source of its DLL, which is GPLv3 (see NOTICE), from
    a checkout of this repository. Do it with the bump: the script reads the
    exact revisions from upstream's build logs, which GitHub deletes after 90
    days.
@@ -50,11 +50,14 @@ The ANGLE archive (used by media_kit_video's GL path) is media_kit's.
          -c python3 tool/libmpv_source.py --work /some/empty/dir
        gh release create libmpv-source-<date> --latest=false \
          --title "libmpv source <date>" \
-         --notes "Corresponding source of the Windows libmpv-2.dll, <date>." \
+         --notes "Windows libmpv <date> and its corresponding source." \
+         mpv-dev-x86_64-<date>-git-<sha>.7z \
          /some/empty/dir/libmpv-source-<date>.tar.xz
 
    Never delete one of these releases while an app that ships its DLL can still
    be downloaded.
+5. Delete the app's Windows build directory (`build/windows`) and rebuild; the
+   old archive is kept in the build directory until a hash stops matching.
 
 ## License
 
