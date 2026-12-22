@@ -90,7 +90,8 @@ configure it with
       -DCLANG_PACKAGES_LTO=ON
 
 and follow recipe/README.md from there, but do not run `ninja update`, which
-fetches newer sources. The Rust crates subrandr uses are in
+fetches newer sources. FFmpeg and mpv will report a different version string,
+because it comes from the git history, which is not included. The Rust crates subrandr uses are in
 packages/subrandr/vendor. The compiler and its runtime libraries (LLVM and
 mingw-w64) are not included; recipe/toolchain names them and downloads them.
 """
@@ -101,8 +102,12 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 for dir in packages/*/; do
-  # A directory holding only a tarball is unpacked by the recipe itself.
-  if [ -e "$dir/.git" ] || ! grep -q GIT_REPOSITORY "recipe/packages/$(basename "$dir").cmake"; then
+  # A directory holding only a tarball is unpacked by the recipe itself. An
+  # interrupted run leaves a repository without an upstream, so finish that one.
+  if ! grep -q GIT_REPOSITORY "recipe/packages/$(basename "$dir").cmake"; then
+    continue
+  fi
+  if [ -e "$dir/.git" ] && git -C "$dir" rev-parse -q --verify '@{u}' >/dev/null 2>&1; then
     continue
   fi
   (
@@ -113,9 +118,9 @@ for dir in packages/*/; do
     git config core.autocrlf false
     git config gc.auto 0
     git add -A -f
-    git commit -q --no-verify --no-gpg-sign -m "Source as built"
+    git commit -q --allow-empty --no-verify --no-gpg-sign -m "Source as built"
     # The recipe resets to the upstream branch after each package.
-    git remote add origin .
+    git remote add origin . 2>/dev/null || true
     git fetch -q origin
     git branch -q --set-upstream-to=origin/source
   )

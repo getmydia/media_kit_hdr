@@ -44,7 +44,9 @@ The ANGLE archive (used by media_kit_video's GL path) is media_kit's.
 4. Host the archive and the source of its DLL, which is GPLv3 (see NOTICE), from
    a checkout of this repository. Do it with the bump: the script reads the
    exact revisions from upstream's build logs, which GitHub deletes after 90
-   days.
+   days. The logs never name curl's, so first add it for the new date to
+   `REVISIONS` in `tool/libmpv_source.py`; the comment there says how to find
+   it. After a failed run, start again with a new empty directory.
 
        nix shell nixpkgs#{cmake,ninja,meson,gcc,pkg-config,cargo,git,xz,gh} \
          -c python3 tool/libmpv_source.py --work /some/empty/dir
